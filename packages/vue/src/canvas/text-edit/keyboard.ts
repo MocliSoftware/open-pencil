@@ -90,9 +90,7 @@ export function createTextKeyDownHandler(options: TextKeyboardOptions) {
   }
 
   function handleTextShortcut(e: KeyboardEvent, node: SceneNode) {
-    const action = shortcutActions.find(({ shortcut }) =>
-      matchesKeyboardEvent(e, shortcut)
-    )?.action
+    const action = shortcutActions.find(({ shortcut }) => matchesKeyboardEvent(e, shortcut))?.action
     if (!action) return false
     action(node)
     e.preventDefault()

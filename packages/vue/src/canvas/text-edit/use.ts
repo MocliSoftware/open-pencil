@@ -43,13 +43,8 @@ export function useTextEdit(
     finishComposition,
     deleteText
   } = createTextEditActions(store)
-  const {
-    toggleBold,
-    toggleItalic,
-    toggleUnderline,
-    toggleStrikethrough,
-    setAlignment
-  } = createTextFormattingActions(store)
+  const { toggleBold, toggleItalic, toggleUnderline, toggleStrikethrough, setAlignment } =
+    createTextFormattingActions(store)
   const { toggleListType, changeIndentation } = createTextListActions(store)
 
   const { handleCopy, handleCut, handlePaste } = createTextClipboardActions({

@@ -36,9 +36,7 @@ describe('app shortcuts', () => {
 
   test('registers Place and component search from their menu items', () => {
     const registered = shortcuts()
-    expect(registered.find((shortcut) => shortcut.id === 'place')?.keys).toBe(
-      'Mod+Alt+Shift+P'
-    )
+    expect(registered.find((shortcut) => shortcut.id === 'place')?.keys).toBe('Mod+Alt+Shift+P')
     expect(registered.find((shortcut) => shortcut.id === 'components')?.keys).toBe('Shift+I')
   })
 })
