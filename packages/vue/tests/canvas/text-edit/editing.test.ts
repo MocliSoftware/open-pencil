@@ -352,7 +352,13 @@ describe('formatting a text emptied while editing it', () => {
   test.each([
     ['bold', 'toggleBold', { fontWeight: 400 }, { fontWeight: 700 }],
     ['italic', 'toggleItalic', { italic: false }, { italic: true }],
-    ['underline', 'toggleUnderline', { textDecoration: 'NONE' }, { textDecoration: 'UNDERLINE' }]
+    ['underline', 'toggleUnderline', { textDecoration: 'NONE' }, { textDecoration: 'UNDERLINE' }],
+    [
+      'strikethrough',
+      'toggleStrikethrough',
+      { textDecoration: 'NONE' },
+      { textDecoration: 'STRIKETHROUGH' }
+    ]
   ] as const)(
     '%s toggled while the text is empty applies to what is typed next',
     (_name, toggle, deleted, toggled) => {
@@ -363,6 +369,18 @@ describe('formatting a text emptied while editing it', () => {
       expect(styleOfTyped(text)).toMatchObject(toggled)
     }
   )
+
+  test.each([
+    ['LEFT', 'LEFT'],
+    ['CENTER', 'CENTER'],
+    ['RIGHT', 'RIGHT'],
+    ['JUSTIFIED', 'JUSTIFIED']
+  ] as const)('sets text alignment to %s while editing', (alignment, expected) => {
+    const text = emptiedText({})
+    createTextFormattingActions(text.store).setAlignment(text.read(), alignment)
+
+    expect(text.read().textAlignHorizontal).toBe(expected)
+  })
 })
 
 describe('undoing back to a text emptied while editing it', () => {

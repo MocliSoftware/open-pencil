@@ -43,7 +43,13 @@ export function useTextEdit(
     finishComposition,
     deleteText
   } = createTextEditActions(store)
-  const { toggleBold, toggleItalic, toggleUnderline } = createTextFormattingActions(store)
+  const {
+    toggleBold,
+    toggleItalic,
+    toggleUnderline,
+    toggleStrikethrough,
+    setAlignment
+  } = createTextFormattingActions(store)
   const { toggleListType, changeIndentation } = createTextListActions(store)
 
   const { handleCopy, handleCut, handlePaste } = createTextClipboardActions({
@@ -97,6 +103,8 @@ export function useTextEdit(
     toggleBold,
     toggleItalic,
     toggleUnderline,
+    toggleStrikethrough,
+    setAlignment,
     toggleListType,
     changeIndentation,
     addLink: options?.addLink,

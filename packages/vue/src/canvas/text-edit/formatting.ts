@@ -71,7 +71,7 @@ export function createTextFormattingActions(store: Editor) {
     }
   }
 
-  function toggleUnderline(node: SceneNode) {
+  function toggleDecoration(node: SceneNode, decoration: 'UNDERLINE' | 'STRIKETHROUGH') {
     const editor = store.textEditor
     const range = editor?.getSelectionRange()
     if (range) {
@@ -79,19 +79,35 @@ export function createTextFormattingActions(store: Editor) {
         node.styleRuns,
         range[0],
         range[1],
-        'UNDERLINE',
+        decoration,
         node.textDecoration,
         node.text.length
       )
-      applyFormatting(node.id, { styleRuns: runs }, 'Toggle underline')
+      applyFormatting(node.id, { styleRuns: runs }, `Toggle ${decoration.toLowerCase()}`)
     } else {
       applyFormatting(
         node.id,
-        { textDecoration: node.textDecoration === 'UNDERLINE' ? 'NONE' : 'UNDERLINE' },
-        'Toggle underline'
+        { textDecoration: node.textDecoration === decoration ? 'NONE' : decoration },
+        `Toggle ${decoration.toLowerCase()}`
       )
     }
   }
 
-  return { toggleBold, toggleItalic, toggleUnderline }
+  function toggleUnderline(node: SceneNode) {
+    toggleDecoration(node, 'UNDERLINE')
+  }
+
+  function toggleStrikethrough(node: SceneNode) {
+    toggleDecoration(node, 'STRIKETHROUGH')
+  }
+
+  function setAlignment(node: SceneNode, textAlignHorizontal: SceneNode['textAlignHorizontal']) {
+    applyFormatting(
+      node.id,
+      { textAlignHorizontal },
+      `Align text ${textAlignHorizontal.toLowerCase()}`
+    )
+  }
+
+  return { toggleBold, toggleItalic, toggleUnderline, toggleStrikethrough, setAlignment }
 }
