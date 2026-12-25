@@ -63,6 +63,16 @@ describe('editor command shortcuts', () => {
   test('a command answers to its shortcut, then its aliases', () => {
     expect(editorCommandShortcuts('edit.redo')).toEqual(['Mod+Shift+Z', 'Mod+Y'])
     expect(editorCommandShortcuts('selection.wrapInSection')).toEqual([])
+    expect(editorCommandShortcuts('selection.outlineStroke')).toEqual(['Mod+Alt+O'])
+    expect(editorCommandShortcuts('selection.goToMainComponent')).toEqual([
+      'Mod+Alt+Shift+K'
+    ])
+    expect(editorCommandShortcuts('selection.ungroup')).toEqual([
+      'Mod+Shift+G',
+      'Mod+Backspace'
+    ])
+    expect(editorCommandShortcuts('view.zoomNextFrame')).toEqual(['N', 'End'])
+    expect(editorCommandShortcuts('view.zoomPreviousFrame')).toEqual(['Shift+N', 'Home'])
   })
 
   test('takes Figma’s keys per platform where they differ', () => {

@@ -18,6 +18,8 @@ describe('app menu shortcuts', () => {
   test('looks up shortcuts from the menu schema and editor commands', () => {
     expect(appMenuShortcut('save-as')).toBe('Mod+Shift+S')
     expect(appMenuShortcut('selection.createComponent')).toBe('Mod+Alt+K')
+    expect(appMenuShortcut('place')).toBe('Mod+Alt+Shift+P')
+    expect(appMenuShortcut('components')).toBe('Shift+I')
   })
 
   test('converts shortcuts to native accelerators', () => {

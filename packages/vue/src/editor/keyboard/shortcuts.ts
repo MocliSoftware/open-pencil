@@ -1,4 +1,4 @@
-import type { HotkeyChord } from '@tanstack/hotkeys'
+import { matchesKeyboardEvent, type HotkeyChord } from '@tanstack/hotkeys'
 import { uniq } from 'es-toolkit'
 
 import {
@@ -41,6 +41,10 @@ export interface EditorShortcut {
 }
 
 const UNDO_REDO = new Set<EditorCommandId>(['edit.undo', 'edit.redo'])
+const FRAME_EDGE_COMMANDS = new Set<EditorCommandId>([
+  'view.zoomNextFrame',
+  'view.zoomPreviousFrame'
+])
 
 /** The editor commands a key runs directly, by their registered shortcuts. */
 const KEY_COMMANDS: readonly EditorCommandId[] = [
@@ -49,6 +53,7 @@ const KEY_COMMANDS: readonly EditorCommandId[] = [
   'selection.createComponent',
   'selection.detachInstance',
   'selection.createComponentSet',
+  'selection.goToMainComponent',
   'selection.toggleMask',
   'selection.toggleVisibility',
   'selection.toggleLock',
@@ -57,6 +62,7 @@ const KEY_COMMANDS: readonly EditorCommandId[] = [
   'selection.tidyUp',
   'selection.distributeHorizontal',
   'selection.distributeVertical',
+  'selection.outlineStroke',
   'selection.ungroup',
   'selection.group',
   'selection.bringForward',
@@ -127,8 +133,23 @@ export function editorShortcuts(
   }
   const command = (id: EditorCommandId): EditorShortcut[] => {
     const keys = editorCommandShortcuts(id)
+    const focusedCanvasAliases = FRAME_EDGE_COMMANDS.has(id) ? keys.slice(1) : []
+    const aliasHasFocusElsewhere = (event: KeyboardEvent) =>
+      !isCanvasFocus(event) &&
+      focusedCanvasAliases.some((shortcut) => matchesKeyboardEvent(event, shortcut))
     return keys.length > 0
-      ? [{ id, keys, run: () => runCommand(id), history: UNDO_REDO.has(id) }]
+      ? [
+          {
+            id,
+            keys,
+            run: (event) => {
+              if (aliasHasFocusElsewhere(event)) return false
+              runCommand(id)
+            },
+            preventDefault: (event) => !aliasHasFocusElsewhere(event),
+            history: UNDO_REDO.has(id)
+          }
+        ]
       : []
   }
   const sibling = (

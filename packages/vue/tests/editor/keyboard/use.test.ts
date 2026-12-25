@@ -97,6 +97,22 @@ function press(
   } = {},
   type: 'keydown' | 'keyup' = 'keydown'
 ): boolean {
+  return pressOn(dom, code, init, type)
+}
+
+/** A key pressed at a particular focused canvas control. */
+function pressOn(
+  target: Window | HTMLElement,
+  code: string,
+  init: {
+    key?: string
+    metaKey?: boolean
+    ctrlKey?: boolean
+    shiftKey?: boolean
+    altKey?: boolean
+  } = {},
+  type: 'keydown' | 'keyup' = 'keydown'
+): boolean {
   const event = new dom.KeyboardEvent(type, {
     code,
     key: init.key ?? (code.startsWith('Key') ? code.slice(3).toLowerCase() : code),
@@ -104,7 +120,7 @@ function press(
     cancelable: true,
     ...init
   })
-  dom.dispatchEvent(event)
+  target.dispatchEvent(event)
   return event.defaultPrevented
 }
 
@@ -149,6 +165,27 @@ describe('useEditorKeyboard', () => {
     expect(page.guides).toEqual([{ id, axis: 'x', position: 27 }])
     expect(editor.state.sceneVersion).toBe(version)
     expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('Home and End choose adjacent frames on the canvas, not on a focused splitter', () => {
+    const editor = mountKeyboard()
+    const first = editor.createShape('FRAME', 0, 0, 100, 100)
+    const second = editor.createShape('FRAME', 200, 0, 100, 100)
+    const canvas = dom.document.createElement('canvas')
+    const splitter = dom.document.createElement('div')
+    splitter.setAttribute('role', 'separator')
+    splitter.tabIndex = 0
+    dom.document.body.append(canvas, splitter)
+
+    editor.select([first])
+    expect(pressOn(canvas, 'End', { key: 'End' })).toBe(true)
+    expect([...editor.state.selectedIds]).toEqual([second])
+
+    splitter.focus()
+    expect(pressOn(splitter, 'Home', { key: 'Home' })).toBe(false)
+    expect([...editor.state.selectedIds]).toEqual([second])
+    canvas.remove()
+    splitter.remove()
   })
 
   test('Shift+S adds a slide in a deck and picks the Section tool in a design', () => {
