@@ -22,6 +22,7 @@ import { createVariableBindingActions } from '#core/editor/variables/bindings'
 import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
+import { createSelectionPaintActions } from './paints'
 import { createNodePreviewActions } from './preview'
 
 export function opacityFromBuffer(buffer: string): number {
@@ -133,6 +134,7 @@ export function createNodeActions(ctx: EditorContext) {
     updateNodeWithUndo,
     setOpacity,
     ...layoutModeActions,
+    ...createSelectionPaintActions(ctx, updateNodeWithUndo),
     ...variableBindingActions,
     ...nudgeActions
   }

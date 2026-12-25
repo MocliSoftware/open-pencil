@@ -63,6 +63,9 @@ const KEY_COMMANDS: readonly EditorCommandId[] = [
   'selection.distributeHorizontal',
   'selection.distributeVertical',
   'selection.outlineStroke',
+  'selection.removeFill',
+  'selection.removeStroke',
+  'selection.swapFillAndStroke',
   'selection.ungroup',
   'selection.group',
   'selection.bringForward',
@@ -197,6 +200,7 @@ export function editorShortcuts(
     },
     { id: 'delete', keys: 'Delete', run: () => actions.smartDelete(false) },
     { id: 'delete-alt', keys: 'Alt+Delete', run: () => actions.smartDelete(true) },
+    { id: 'delete-heal', keys: 'Shift+Delete', run: () => actions.smartHealDelete() },
     {
       id: 'enter',
       keys: editorCommandShortcuts('selection.selectChildren'),

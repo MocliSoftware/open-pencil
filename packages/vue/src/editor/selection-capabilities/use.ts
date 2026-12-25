@@ -67,6 +67,15 @@ export function useSelectionCapabilities() {
     canOutlineStroke: useSceneComputed(
       () => layersToOutline(editor.getSelectedNodes(), editor.graph).length > 0
     ),
+    canRemoveFill: useSceneComputed(() =>
+      editor.getSelectedNodes().some((node) => node.fills.length > 0)
+    ),
+    canRemoveStroke: useSceneComputed(() =>
+      editor.getSelectedNodes().some((node) => node.strokes.length > 0)
+    ),
+    canSwapFillAndStroke: useSceneComputed(() =>
+      editor.getSelectedNodes().some((node) => node.fills.length > 0 || node.strokes.length > 0)
+    ),
     canGoToMainComponent: computed(() => selection.isInstance.value),
     canCreateInstance: computed(() => selectedNode.value?.type === 'COMPONENT'),
     canCreateSlot: selection.canCreateSlot,

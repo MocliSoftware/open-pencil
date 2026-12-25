@@ -38,7 +38,8 @@ export function getLiveNetwork(es: NodeEditState): VectorNetwork {
 export function createVectorEditNetworkActions(
   ctx: EditorContext,
   getNodeEditState: () => NodeEditState | null,
-  history: VectorEditHistory
+  history: VectorEditHistory,
+  deleteSelected: () => void
 ) {
   const nodeEditHitThreshold = 8
 
@@ -107,5 +108,36 @@ export function createVectorEditNetworkActions(
     ctx.requestRender()
   }
 
-  return { nodeEditConnectEndpoints, nodeEditAddVertex, nodeEditRemoveVertex }
+  function nodeEditDeleteAndHealSelected() {
+    const es = getNodeEditState()
+    if (!es || editsHandlesOnly(ctx.state) || es.selectedVertexIndices.size === 0) return false
+    if (es.selectedVertexIndices.size === es.vertices.length) {
+      if (es.keepOpen) return false
+      deleteSelected()
+      return true
+    }
+    const indices = [...es.selectedVertexIndices]
+    if (indices.some((index) => index < 0 || index >= es.vertices.length)) return false
+    history.begin(es)
+    let live = getLiveNetwork(es)
+    for (const index of indices.toSorted((a, b) => b - a)) {
+      const next = removeVertex(live, index)
+      if (!next) return false
+      live = next
+    }
+    setNodeEditNetwork(es, live)
+    es.selectedVertexIndices = new Set()
+    es.selectedSegmentIndices = new Set()
+    es.selectedRegions = new Set()
+    es.selectedHandles = new Set()
+    ctx.requestRender()
+    return true
+  }
+
+  return {
+    nodeEditConnectEndpoints,
+    nodeEditAddVertex,
+    nodeEditRemoveVertex,
+    nodeEditDeleteAndHealSelected
+  }
 }

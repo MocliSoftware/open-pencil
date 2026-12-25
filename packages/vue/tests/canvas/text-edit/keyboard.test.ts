@@ -28,7 +28,7 @@ function key(
     ...modifiers
   })
   Object.defineProperty(event, 'getModifierState', { value: () => false })
-  return event
+  return asDouble<KeyboardEvent>(event)
 }
 
 function mod() {

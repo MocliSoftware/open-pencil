@@ -1,0 +1,109 @@
+import { omit } from 'es-toolkit/object'
+
+import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
+import { listBindingsAfterEdit } from '@open-pencil/scene-graph/variables'
+
+import type { EditorContext } from '#core/editor/types'
+
+type PaintList = 'fills' | 'strokes'
+type UpdateNodeWithUndo = (id: string, changes: Partial<SceneNode>, label?: string) => void
+
+const STROKE_GEOMETRY_FIELDS = [
+  'weight',
+  'align',
+  'cap',
+  'join',
+  'dashPattern'
+] as const satisfies readonly (keyof Stroke)[]
+
+function fillFromStroke(stroke: Stroke): Fill {
+  return omit(stroke, STROKE_GEOMETRY_FIELDS)
+}
+
+function strokeFromFill(node: SceneNode, fill: Fill, source: Stroke | undefined): Stroke {
+  const geometry = source ? { weight: source.weight, align: source.align } : newStrokeGeometry(node)
+  const next: Stroke = { ...fill, ...geometry }
+  if (source?.cap !== undefined) next.cap = source.cap
+  if (source?.join !== undefined) next.join = source.join
+  if (source?.dashPattern) next.dashPattern = [...source.dashPattern]
+  return next
+}
+
+function swapListBindings<Value>(
+  bindings: Readonly<Partial<Record<string, Value>>>
+): Record<string, Value> {
+  const swapped: Record<string, Value> = {}
+  for (const [field, value] of Object.entries(bindings)) {
+    if (value === undefined) continue
+    if (field.startsWith('fills/')) {
+      swapped[`strokes/${field.slice('fills/'.length)}`] = value
+    } else if (field.startsWith('strokes/')) {
+      swapped[`fills/${field.slice('strokes/'.length)}`] = value
+    } else {
+      swapped[field] = value
+    }
+  }
+  return swapped
+}
+
+export function createSelectionPaintActions(
+  ctx: EditorContext,
+  updateNodeWithUndo: UpdateNodeWithUndo
+) {
+  function selectedNodesWith(list: PaintList): SceneNode[] {
+    return [...ctx.state.selectedIds].flatMap((id) => {
+      const node = ctx.graph.getNode(id)
+      return node && node[list].length > 0 ? [node] : []
+    })
+  }
+
+  function removeSelectedPaints(list: PaintList, label: string) {
+    const targets = selectedNodesWith(list)
+    if (targets.length === 0) return
+    ctx.undo.runBatch(label, () => {
+      for (const node of targets) {
+        updateNodeWithUndo(
+          node.id,
+          {
+            [list]: [],
+            boundVariables: listBindingsAfterEdit(node.boundVariables, list, []),
+            variableBindingScales: listBindingsAfterEdit(node.variableBindingScales, list, [])
+          },
+          label
+        )
+      }
+    })
+  }
+
+  function swapSelectedFillsAndStrokes() {
+    const targets = selectedNodesWith('fills')
+    const ids = new Set(targets.map((node) => node.id))
+    for (const node of selectedNodesWith('strokes')) {
+      if (!ids.has(node.id)) targets.push(node)
+    }
+    if (targets.length === 0) return
+    ctx.undo.runBatch('Swap fill and stroke', () => {
+      for (const node of targets) {
+        updateNodeWithUndo(
+          node.id,
+          {
+            fills: node.strokes.map(fillFromStroke),
+            strokes: node.fills.map((fill, index) =>
+              strokeFromFill(node, fill, node.strokes[index])
+            ),
+            boundVariables: swapListBindings(node.boundVariables),
+            variableBindingScales: swapListBindings(node.variableBindingScales)
+          },
+          'Swap fill and stroke'
+        )
+      }
+    })
+  }
+
+  return {
+    removeSelectedFills: () => removeSelectedPaints('fills', 'Remove fills'),
+    removeSelectedStrokes: () => removeSelectedPaints('strokes', 'Remove strokes'),
+    swapSelectedFillsAndStrokes
+  }
+}

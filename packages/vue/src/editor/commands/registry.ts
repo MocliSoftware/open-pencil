@@ -142,6 +142,18 @@ export const EDITOR_COMMAND_METADATA = {
     shortcut: 'Mod+Alt+O',
     contextTestId: 'context-outline-stroke'
   },
+  'selection.removeFill': {
+    shortcut: 'Alt+/',
+    contextTestId: 'context-remove-fill'
+  },
+  'selection.removeStroke': {
+    shortcut: 'Shift+/',
+    contextTestId: 'context-remove-stroke'
+  },
+  'selection.swapFillAndStroke': {
+    shortcut: 'Shift+X',
+    contextTestId: 'context-swap-fill-stroke'
+  },
   'selection.moveToPage': {},
   'view.toggleGuides': { shortcut: 'Shift+G' },
   'view.zoom100': { shortcut: 'Mod+0', aliases: ['Shift+0'] },

@@ -79,3 +79,21 @@ test('deleting every point keeps the edits made before it for undo', () => {
   const restored = expectDefined(graph.getNode(vector.id)?.vectorNetwork)
   expect(restored.vertices.map(({ x, y }) => ({ x, y }))).toContainEqual({ x: 0, y: 140 })
 })
+
+test('Delete and heal removes selected points and joins their neighboring segments', () => {
+  const { editor, es } = editPath()
+  es.selectedVertexIndices = new Set([1, 2])
+
+  editor.nodeEditDeleteAndHealSelected()
+
+  const after = expectDefined(editor.state.nodeEditState)
+  expect(after.vertices.map(({ x, y }) => ({ x, y }))).toEqual([
+    { x: 0, y: 0 },
+    { x: 0, y: 100 }
+  ])
+  expect(after.segments.map((segment) => [segment.start, segment.end])).toEqual([[0, 1]])
+  expect(after.selectedVertexIndices.size).toBe(0)
+
+  editor.undoAction()
+  expect(expectDefined(editor.state.nodeEditState).vertices).toHaveLength(4)
+})

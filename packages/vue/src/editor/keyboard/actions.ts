@@ -36,6 +36,11 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
     runCommand('selection.delete')
   }
 
+  function smartHealDelete() {
+    if (!editor.state.nodeEditState?.selectedVertexIndices.size) return false
+    return editor.nodeEditDeleteAndHealSelected()
+  }
+
   function confirmOrEditSelection() {
     if (editor.state.nodeEditState) {
       editor.exitNodeEditMode(true)
@@ -140,6 +145,7 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
 
   return {
     smartDelete,
+    smartHealDelete,
     confirmOrEditSelection,
     escapeOrDeselect,
     toggleAutoLayout,
