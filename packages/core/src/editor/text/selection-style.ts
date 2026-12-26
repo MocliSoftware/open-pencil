@@ -243,7 +243,8 @@ export function createTextSelectionStyle(
   function updateNodeWithUndo(id: string, changes: Partial<SceneNode>, update: NodeUpdate) {
     const ranged = rangeChanges(id, changes)
     if (!ranged) {
-      update(id, changes)
+      if (ctx.state.editingTextId === id) runTextEditStep(() => update(id, changes))
+      else update(id, changes)
       return
     }
     preview = null

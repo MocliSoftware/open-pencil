@@ -11,6 +11,7 @@ import { listBindingsAfterEdit } from '@open-pencil/scene-graph/variables'
 
 import type { createTextSelectionStyle } from '#core/editor/text/selection-style'
 import type { EditorContext } from '#core/editor/types'
+import { layerTextStyleChanges } from '#core/text/character/style'
 
 type PaintList = 'fills' | 'strokes'
 type UpdateNodeWithUndo = (id: string, changes: Partial<SceneNode>, label?: string) => void
@@ -71,9 +72,14 @@ export function createTextSelectionPaintActions(
       updateLayerWithUndo(target, next, label)
     )
 
+  function selectedRange(node: SceneNode): [number, number] | null {
+    return ctx.state.editingTextId === node.id
+      ? (ctx.getTextEditor()?.getSelectionRange() ?? null)
+      : null
+  }
+
   function selectedFillSource(node: SceneNode): NodeFillSource {
-    const range =
-      ctx.state.editingTextId === node.id ? ctx.getTextEditor()?.getSelectionRange() : null
+    const range = selectedRange(node)
     if (range) {
       const style = textSelectionStyle.selectionStyle(node)
       return {
@@ -86,6 +92,13 @@ export function createTextSelectionPaintActions(
 
   function selectedPaints(node: SceneNode, list: PaintList): Fill[] | Stroke[] {
     return list === 'strokes' ? node.strokes : selectedFillSource(node).fills
+  }
+
+  function paintLayerChanges(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> {
+    if (ctx.state.editingTextId === node.id && !selectedRange(node)) {
+      return layerTextStyleChanges(node, changes)
+    }
+    return textSelectionStyle.layerChanges(node.id, changes)
   }
 
   function selectedNodesWith(list: PaintList): SceneNode[] {
@@ -103,7 +116,7 @@ export function createTextSelectionPaintActions(
       for (const node of targets) {
         updateNodeWithUndo(
           node.id,
-          textSelectionStyle.layerChanges(node.id, {
+          paintLayerChanges(node, {
             [list]: [],
             boundVariables: listBindingsAfterEdit(node.boundVariables, list, []),
             variableBindingScales: listBindingsAfterEdit(node.variableBindingScales, list, [])
@@ -127,7 +140,7 @@ export function createTextSelectionPaintActions(
         const fillSource = selectedFillSource(node)
         updateNodeWithUndo(
           node.id,
-          textSelectionStyle.layerChanges(node.id, {
+          paintLayerChanges(node, {
             fills: node.strokes.map(fillFromStroke),
             strokes: fillSource.fills.map((fill, index) =>
               strokeFromFill(node, fill, node.strokes[index])
