@@ -1,8 +1,8 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { editingWorldFixture } from '#core-tests/editor/text/helpers'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import type { Fill, SceneNode, Stroke, VectorRegion } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -11,6 +11,17 @@ const RED = colorToFill('#ff0000')
 const BLUE = colorToFill('#0000ff')
 const GREEN = colorToFill('#00ff00')
 const editWorld = editingWorldFixture()
+const editors: Editor[] = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
+function openEditor() {
+  const editor = createEditor()
+  editors.push(editor)
+  return editor
+}
 
 function stroke(fill: Fill, weight = 7): Stroke {
   return { ...fill, weight, align: 'OUTSIDE', cap: 'ROUND', join: 'MITER' }
@@ -54,7 +65,7 @@ function regionVector(
 }
 
 function paintedSelection() {
-  const editor = createEditor()
+  const editor = openEditor()
   const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
     fills: [RED],
     strokes: [stroke(BLUE)],
@@ -108,7 +119,6 @@ describe('selection paint actions', () => {
       expect(restored.strokes).toEqual(original.strokes)
       expect(restored.boundVariables).toEqual(original.boundVariables)
       expect(restored.variableBindingScales).toEqual(original.variableBindingScales)
-      editor.dispose()
     }
   })
 
@@ -179,11 +189,10 @@ describe('selection paint actions', () => {
         dashPattern: [8, 4]
       }
     ])
-    editor.dispose()
   })
 
   test('removing region-only fills clears every region and undoes', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const vector = regionVector(editor, [
       { windingRule: 'NONZERO', loops: [[0, 1, 2]], fills: [RED] },
       { windingRule: 'EVENODD', loops: [[0, 2, 1]], fills: [BLUE] }
@@ -202,11 +211,10 @@ describe('selection paint actions', () => {
 
     editor.undoAction()
     expect(paintSnapshot(expectDefined(editor.graph.getNode(vector.id)))).toEqual(original)
-    editor.dispose()
   })
 
   test('swapping a region style resolves its paints and bindings, and undoes', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const style = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
       fills: [BLUE],
       sharedStyleType: 'FILL',
@@ -245,11 +253,10 @@ describe('selection paint actions', () => {
 
     editor.undoAction()
     expect(paintSnapshot(expectDefined(editor.graph.getNode(vector.id)))).toEqual(original)
-    editor.dispose()
   })
 
   test('removing mixed layer and region fills clears both and undoes', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const vector = regionVector(
       editor,
       [
@@ -269,11 +276,10 @@ describe('selection paint actions', () => {
 
     editor.undoAction()
     expect(paintSnapshot(expectDefined(editor.graph.getNode(vector.id)))).toEqual(original)
-    editor.dispose()
   })
 
   test('swapping mixed layer and region fills keeps every source and undoes', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const vector = regionVector(
       editor,
       [
@@ -295,11 +301,10 @@ describe('selection paint actions', () => {
 
     editor.undoAction()
     expect(paintSnapshot(expectDefined(editor.graph.getNode(vector.id)))).toEqual(original)
-    editor.dispose()
   })
 
   test('removing fills from styled text clears its whole-text fill overrides', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const node = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       text: 'Title',
       fills: [RED],
@@ -346,7 +351,7 @@ describe('selection paint actions', () => {
   })
 
   test('removing a text fill stored only in a run updates the whole text and undoes', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       text: 'Title',
       fills: [],
@@ -373,11 +378,10 @@ describe('selection paint actions', () => {
 
     editor.undoAction()
     expect(paintSnapshot(expectDefined(editor.graph.getNode(text.id)))).toEqual(original)
-    editor.dispose()
   })
 
   test('swapping a text fill stored only in a run uses it as the stroke and undoes', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       text: 'Title',
       fills: [],
@@ -413,11 +417,10 @@ describe('selection paint actions', () => {
 
     editor.undoAction()
     expect(paintSnapshot(expectDefined(editor.graph.getNode(text.id)))).toEqual(original)
-    editor.dispose()
   })
 
   test('swapping a run-only fill inherits layer binding metadata and undoes exactly', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       text: 'Title',
       fills: [],
@@ -446,11 +449,10 @@ describe('selection paint actions', () => {
 
     editor.undoAction()
     expect(paintSnapshot(expectDefined(editor.graph.getNode(text.id)))).toEqual(original)
-    editor.dispose()
   })
 
   test('an explicit empty run binding override drops inherited fill scales and undoes exactly', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       text: 'Title',
       fills: [],
@@ -482,7 +484,6 @@ describe('selection paint actions', () => {
 
     editor.undoAction()
     expect(paintSnapshot(expectDefined(editor.graph.getNode(text.id)))).toEqual(original)
-    editor.dispose()
   })
 
   test('removing a selected-range fill preserves layer paint metadata and exact undo', async () => {

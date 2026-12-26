@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { vectorHandleId } from '@open-pencil/core/vector'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -18,6 +18,11 @@ const CURVE: VectorNetwork = {
   ],
   regions: []
 }
+const editors: Editor[] = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
 
 /** An editor with the curve open for editing while only its handles may change. */
 function openHandlesOnly() {
@@ -29,6 +34,7 @@ function openHandlesOnly() {
     vectorNetwork: structuredClone(CURVE)
   })
   const editor = createEditor({ graph })
+  editors.push(editor)
   editor.setHostRestrictions({ pathEdits: 'handles' })
   editor.enterNodeEditMode(vector.id)
   const session = () => expectDefined(editor.state.nodeEditState, 'path open for editing')

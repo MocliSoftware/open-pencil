@@ -432,7 +432,10 @@ describe('formatting a text emptied while editing it', () => {
 })
 
 describe('formatting at the text caret', () => {
-  test('decorations normalize token typing style without changing existing text', () => {
+  test.each([
+    ['underline', 'toggleUnderline', 'UNDERLINE'],
+    ['strikethrough', 'toggleStrikethrough', 'STRIKETHROUGH']
+  ] as const)('%s token typing drops characters', (_name, toggle, decoration) => {
     const tokenStyle: CharacterStyleOverride = {
       fills: [WHITE],
       fontWeight: 700,
@@ -440,26 +443,23 @@ describe('formatting at the text caret', () => {
     }
     const text = editStyledText('Token', [{ start: 0, length: 5, style: tokenStyle }])
     placeCaret(text, 5)
-    text.formatting.toggleUnderline(text.read())
+    text.formatting[toggle](text.read())
     text.actions.insertText('X', text.read())
     expect(getStyleAt(text.read().styleRuns, 5)).toEqual({
       ...tokenStyle,
-      textDecoration: 'UNDERLINE',
+      textDecoration: decoration,
       boundVariables: { fontSize: 'VariableID:1:3' }
     })
-    text.formatting.toggleStrikethrough(text.read())
-    text.actions.insertText('Y', text.read())
-    expect(getStyleAt(text.read().styleRuns, 6)).toMatchObject({
-      textDecoration: 'STRIKETHROUGH',
-      boundVariables: { fontSize: 'VariableID:1:3' }
-    })
+    expect(getStyleAt(text.read().styleRuns, 5).boundVariables).not.toHaveProperty('characters')
     expect(getStyleAt(text.read().styleRuns, 0)).toEqual(tokenStyle)
-    text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
-    placeCaret(text, 7)
-    text.formatting.toggleStrikethrough(text.read())
-    text.actions.insertText('Z', text.read())
-    expect(text.read().textDecoration).toBe('STRIKETHROUGH')
-    expect(getStyleAt(text.read().styleRuns, 7).textDecoration).toBe('NONE')
+    if (decoration === 'STRIKETHROUGH') {
+      text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
+      placeCaret(text, 6)
+      text.formatting.toggleStrikethrough(text.read())
+      text.actions.insertText('Y', text.read())
+      expect(text.read().textDecoration).toBe('STRIKETHROUGH')
+      expect(getStyleAt(text.read().styleRuns, 6).textDecoration).toBe('NONE')
+    }
   })
 
   test('disabling inherited strikethrough writes NONE on the selected range', () => {
