@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { editingWorldFixture } from '#core-tests/editor/text/helpers'
+
 import { createEditor } from '@open-pencil/core'
 import type { Fill, Stroke } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
@@ -8,6 +10,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 const RED = colorToFill('#ff0000')
 const BLUE = colorToFill('#0000ff')
 const GREEN = colorToFill('#00ff00')
+const editWorld = editingWorldFixture()
 
 function stroke(fill: Fill, weight = 7): Stroke {
   return { ...fill, weight, align: 'OUTSIDE', cap: 'ROUND', join: 'MITER' }
@@ -113,5 +116,90 @@ describe('selection paint actions', () => {
       stroke(RED, 7),
       stroke(GREEN, 3)
     ])
+  })
+
+  test('swapping into an empty stroke list keeps the retained stroke geometry', () => {
+    const { editor, id } = paintedSelection()
+    editor.updateNode(id, {
+      strokes: [],
+      strokeCap: 'SQUARE',
+      strokeJoin: 'ROUND',
+      dashPattern: [8, 4]
+    })
+
+    editor.swapSelectedFillsAndStrokes()
+
+    expect(expectDefined(editor.graph.getNode(id)).strokes).toEqual([
+      {
+        ...RED,
+        weight: expect.any(Number),
+        align: expect.any(String),
+        cap: 'SQUARE',
+        join: 'ROUND',
+        dashPattern: [8, 4]
+      }
+    ])
+  })
+
+  test('removing fills from styled text clears its whole-text fill overrides', () => {
+    const editor = createEditor()
+    const node = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'Title',
+      fills: [RED],
+      styleRuns: [
+        {
+          start: 1,
+          length: 3,
+          style: {
+            fills: [BLUE],
+            boundVariables: { 'fills/0/color': 'range-fill' }
+          }
+        }
+      ]
+    })
+    editor.select([node.id])
+
+    editor.removeSelectedFills()
+
+    const updated = expectDefined(editor.graph.getNode(node.id))
+    expect(updated.fills).toEqual([])
+    expect(updated.styleRuns).toEqual([])
+  })
+
+  test('removing fills styles only selected characters while text is being edited', async () => {
+    const { editor, id, node } = await editWorld({
+      fills: [RED],
+      styleRuns: [
+        {
+          start: 6,
+          length: 5,
+          style: {
+            fills: [BLUE],
+            boundVariables: { 'fills/0/color': 'range-fill' }
+          }
+        }
+      ]
+    })
+    editor.select([id])
+
+    editor.removeSelectedFills()
+
+    expect(node().fills).toEqual([RED])
+    expect(node().styleRuns).toEqual([{ start: 6, length: 5, style: { fills: [] } }])
+  })
+
+  test('a pending text edit is recorded before a paint change', async () => {
+    const { editor, id, node, state } = await editWorld({ fills: [RED] })
+    editor.select([id])
+    state.selectionAnchor = null
+    state.cursor = node().text.length
+    editor.textEditor?.insert('!', node())
+    editor.updateTextEditNode(id, { text: expectDefined(editor.textEditor?.state).text })
+
+    editor.removeSelectedFills()
+    editor.undoAction()
+
+    expect(node().text).toBe('Hello world!')
+    expect(node().fills).toEqual([RED])
   })
 })

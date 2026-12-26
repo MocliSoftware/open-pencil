@@ -1,7 +1,9 @@
 import type { Editor } from '@open-pencil/core'
 import {
+  applyStyleToRange,
   fontManager,
   getStyleAt,
+  insertedStyleAt,
   toggleBoldInRange,
   toggleDecorationInRange,
   toggleItalicInRange
@@ -75,7 +77,7 @@ export function createTextFormattingActions(store: Editor) {
     const editor = store.textEditor
     const range = editor?.getSelectionRange()
     if (range) {
-      const { runs } = toggleDecorationInRange(
+      const toggled = toggleDecorationInRange(
         node.styleRuns,
         range[0],
         range[1],
@@ -83,14 +85,39 @@ export function createTextFormattingActions(store: Editor) {
         node.textDecoration,
         node.text.length
       )
+      const runs =
+        node.textDecoration === decoration && toggled.newDeco === 'NONE'
+          ? applyStyleToRange(
+              node.styleRuns,
+              range[0],
+              range[1],
+              { textDecoration: 'NONE' },
+              node.text.length
+            )
+          : toggled.runs
       applyFormatting(node.id, { styleRuns: runs }, `Toggle ${decoration.toLowerCase()}`)
-    } else {
-      applyFormatting(
-        node.id,
-        { textDecoration: node.textDecoration === decoration ? 'NONE' : decoration },
-        `Toggle ${decoration.toLowerCase()}`
-      )
+      return
     }
+    const caret = editor?.caretIndex
+    if (caret !== null && caret !== undefined) {
+      const typing =
+        editor?.typingStyleAt(caret) ??
+        insertedStyleAt(node.styleRuns, node.text.length, caret, 'BEFORE')
+      const source = Math.min(Math.max(caret - 1, 0), Math.max(node.text.length - 1, 0))
+      const inherited = getStyleAt(node.styleRuns, source).textDecoration ?? node.textDecoration
+      const current = typing.textDecoration ?? inherited
+      editor?.setTypingStyle({
+        ...typing,
+        textDecoration: current === decoration ? 'NONE' : decoration
+      })
+      store.requestRender()
+      return
+    }
+    applyFormatting(
+      node.id,
+      { textDecoration: node.textDecoration === decoration ? 'NONE' : decoration },
+      `Toggle ${decoration.toLowerCase()}`
+    )
   }
 
   function toggleUnderline(node: SceneNode) {

@@ -113,4 +113,13 @@ describe('a path whose points the host keeps', () => {
     editor.setHostRestrictions({ pathEdits: 'handles' })
     expect(session().hoveredRegion).toBeNull()
   })
+
+  test('allows heal-delete when the host keeps layers but offers whole path edits', () => {
+    const { editor, session, shape } = openHandlesOnly()
+    editor.setHostRestrictions({ layerEdits: 'none', pathEdits: 'all' })
+    session().selectedVertexIndices = new Set([1])
+
+    expect(editor.nodeEditDeleteAndHealSelected()).toBe(true)
+    expect(shape().vertices).toHaveLength(2)
+  })
 })

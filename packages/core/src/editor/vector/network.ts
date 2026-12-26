@@ -38,8 +38,7 @@ export function getLiveNetwork(es: NodeEditState): VectorNetwork {
 export function createVectorEditNetworkActions(
   ctx: EditorContext,
   getNodeEditState: () => NodeEditState | null,
-  history: VectorEditHistory,
-  deleteSelected: () => void
+  history: VectorEditHistory
 ) {
   const nodeEditHitThreshold = 8
 
@@ -111,11 +110,7 @@ export function createVectorEditNetworkActions(
   function nodeEditDeleteAndHealSelected() {
     const es = getNodeEditState()
     if (!es || editsHandlesOnly(ctx.state) || es.selectedVertexIndices.size === 0) return false
-    if (es.selectedVertexIndices.size === es.vertices.length) {
-      if (es.keepOpen) return false
-      deleteSelected()
-      return true
-    }
+    if (es.selectedVertexIndices.size === es.vertices.length) return false
     const indices = [...es.selectedVertexIndices]
     if (indices.some((index) => index < 0 || index >= es.vertices.length)) return false
     history.begin(es)

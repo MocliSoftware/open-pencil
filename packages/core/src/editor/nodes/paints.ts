@@ -4,10 +4,13 @@ import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
 import { listBindingsAfterEdit } from '@open-pencil/scene-graph/variables'
 
+import type { createTextSelectionStyle } from '#core/editor/text/selection-style'
 import type { EditorContext } from '#core/editor/types'
 
 type PaintList = 'fills' | 'strokes'
 type UpdateNodeWithUndo = (id: string, changes: Partial<SceneNode>, label?: string) => void
+type RunTextEditStep = (change: () => void) => void
+type TextSelectionStyle = ReturnType<typeof createTextSelectionStyle>
 
 const STROKE_GEOMETRY_FIELDS = [
   'weight',
@@ -24,9 +27,10 @@ function fillFromStroke(stroke: Stroke): Fill {
 function strokeFromFill(node: SceneNode, fill: Fill, source: Stroke | undefined): Stroke {
   const geometry = source ? { weight: source.weight, align: source.align } : newStrokeGeometry(node)
   const next: Stroke = { ...fill, ...geometry }
-  if (source?.cap !== undefined) next.cap = source.cap
-  if (source?.join !== undefined) next.join = source.join
-  if (source?.dashPattern) next.dashPattern = [...source.dashPattern]
+  next.cap = source?.cap ?? node.strokeCap
+  next.join = source?.join ?? node.strokeJoin
+  const dashPattern = source?.dashPattern ?? node.dashPattern
+  if (dashPattern.length > 0) next.dashPattern = [...dashPattern]
   return next
 }
 
@@ -47,10 +51,17 @@ function swapListBindings<Value>(
   return swapped
 }
 
-export function createSelectionPaintActions(
+export function createTextSelectionPaintActions(
   ctx: EditorContext,
-  updateNodeWithUndo: UpdateNodeWithUndo
+  updateLayerWithUndo: UpdateNodeWithUndo,
+  textSelectionStyle: TextSelectionStyle,
+  runTextEditStep: RunTextEditStep
 ) {
+  const updateNodeWithUndo = (id: string, changes: Partial<SceneNode>, label = 'Update') =>
+    textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
+      updateLayerWithUndo(target, next, label)
+    )
+
   function selectedNodesWith(list: PaintList): SceneNode[] {
     return [...ctx.state.selectedIds].flatMap((id) => {
       const node = ctx.graph.getNode(id)
@@ -61,15 +72,16 @@ export function createSelectionPaintActions(
   function removeSelectedPaints(list: PaintList, label: string) {
     const targets = selectedNodesWith(list)
     if (targets.length === 0) return
+    if (ctx.state.editingTextId) runTextEditStep(() => undefined)
     ctx.undo.runBatch(label, () => {
       for (const node of targets) {
         updateNodeWithUndo(
           node.id,
-          {
+          textSelectionStyle.layerChanges(node.id, {
             [list]: [],
             boundVariables: listBindingsAfterEdit(node.boundVariables, list, []),
             variableBindingScales: listBindingsAfterEdit(node.variableBindingScales, list, [])
-          },
+          }),
           label
         )
       }
@@ -83,18 +95,19 @@ export function createSelectionPaintActions(
       if (!ids.has(node.id)) targets.push(node)
     }
     if (targets.length === 0) return
+    if (ctx.state.editingTextId) runTextEditStep(() => undefined)
     ctx.undo.runBatch('Swap fill and stroke', () => {
       for (const node of targets) {
         updateNodeWithUndo(
           node.id,
-          {
+          textSelectionStyle.layerChanges(node.id, {
             fills: node.strokes.map(fillFromStroke),
             strokes: node.fills.map((fill, index) =>
               strokeFromFill(node, fill, node.strokes[index])
             ),
             boundVariables: swapListBindings(node.boundVariables),
             variableBindingScales: swapListBindings(node.variableBindingScales)
-          },
+          }),
           'Swap fill and stroke'
         )
       }
@@ -102,6 +115,7 @@ export function createSelectionPaintActions(
   }
 
   return {
+    updateNodeWithUndo,
     removeSelectedFills: () => removeSelectedPaints('fills', 'Remove fills'),
     removeSelectedStrokes: () => removeSelectedPaints('strokes', 'Remove strokes'),
     swapSelectedFillsAndStrokes

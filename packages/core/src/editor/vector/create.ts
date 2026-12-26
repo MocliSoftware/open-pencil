@@ -27,7 +27,7 @@ export function createVectorEditActions(ctx: EditorContext, actions: VectorEditA
     nodeEditAddVertex,
     nodeEditRemoveVertex,
     nodeEditDeleteAndHealSelected
-  } = createVectorEditNetworkActions(ctx, getNodeEditState, history, nodeEditDeleteSelected)
+  } = createVectorEditNetworkActions(ctx, getNodeEditState, history)
 
   return {
     getNodeEditState,

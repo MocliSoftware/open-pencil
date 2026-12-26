@@ -383,6 +383,45 @@ describe('formatting a text emptied while editing it', () => {
   })
 })
 
+describe('formatting at the text caret', () => {
+  test('strikethrough changes the typing style without changing existing text', () => {
+    const text = editStyledText('Title', [])
+    placeCaret(text, 2)
+
+    createTextFormattingActions(text.store).toggleStrikethrough(text.read())
+    expect(text.read().textDecoration).toBe('NONE')
+
+    text.actions.insertText('X', text.read())
+
+    expect(getStyleAt(text.read().styleRuns, 2).textDecoration).toBe('STRIKETHROUGH')
+  })
+
+  test('strikethrough can be removed from a caret inheriting the layer decoration', () => {
+    const text = editStyledText('Title', [])
+    text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
+    placeCaret(text, 2)
+
+    createTextFormattingActions(text.store).toggleStrikethrough(text.read())
+    text.actions.insertText('X', text.read())
+
+    expect(text.read().textDecoration).toBe('STRIKETHROUGH')
+    expect(getStyleAt(text.read().styleRuns, 2).textDecoration).toBe('NONE')
+  })
+
+  test('disabling inherited strikethrough writes NONE on the selected range', () => {
+    const text = editStyledText('Title', [])
+    text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
+    placeCaret(text, 5, 1)
+
+    createTextFormattingActions(text.store).toggleStrikethrough(text.read())
+
+    expect(text.read().textDecoration).toBe('STRIKETHROUGH')
+    expect(getStyleAt(text.read().styleRuns, 1).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 4).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 0).textDecoration).toBeUndefined()
+  })
+})
+
 describe('undoing back to a text emptied while editing it', () => {
   async function editEmptyText() {
     const ck = await getCanvasKit()
