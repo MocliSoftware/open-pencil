@@ -35,93 +35,94 @@ function paintedSelection() {
 }
 
 describe('selection paint actions', () => {
-  test('removing fills keeps stroke paints and bindings and is undoable', () => {
+  test('removing either paint list keeps the other paint, bindings, and one-step undo', () => {
+    const cases = [
+      {
+        list: 'fills',
+        remove: (editor: ReturnType<typeof createEditor>) => editor.removeSelectedFills(),
+        variables: { 'strokes/0/color': 'stroke-color' },
+        scales: { 'strokes/0/opacity': 0.75 }
+      },
+      {
+        list: 'strokes',
+        remove: (editor: ReturnType<typeof createEditor>) => editor.removeSelectedStrokes(),
+        variables: { 'fills/0/color': 'fill-color' },
+        scales: { 'fills/0/opacity': 0.5 }
+      }
+    ] as const
+
+    for (const { list, remove, variables, scales } of cases) {
+      const { editor, id } = paintedSelection()
+      const original = expectDefined(editor.graph.getNode(id))
+
+      remove(editor)
+
+      const changed = expectDefined(editor.graph.getNode(id))
+      expect(changed[list]).toEqual([])
+      expect(changed[list === 'fills' ? 'strokes' : 'fills']).toEqual(
+        original[list === 'fills' ? 'strokes' : 'fills']
+      )
+      expect(changed.boundVariables).toEqual(variables)
+      expect(changed.variableBindingScales).toEqual(scales)
+
+      editor.undoAction()
+      const restored = expectDefined(editor.graph.getNode(id))
+      expect(restored.fills).toEqual(original.fills)
+      expect(restored.strokes).toEqual(original.strokes)
+      expect(restored.boundVariables).toEqual(original.boundVariables)
+      expect(restored.variableBindingScales).toEqual(original.variableBindingScales)
+      editor.dispose()
+    }
+  })
+
+  test('swapping preserves bindings, per-paint stroke geometry, undo, and retained geometry', () => {
     const { editor, id } = paintedSelection()
-
-    editor.removeSelectedFills()
-
-    expect(editor.graph.getNode(id)).toMatchObject({
-      fills: [],
-      strokes: [stroke(BLUE)],
-      boundVariables: { 'strokes/0/color': 'stroke-color' },
-      variableBindingScales: { 'strokes/0/opacity': 0.75 }
-    })
-
-    editor.undoAction()
-    expect(editor.graph.getNode(id)).toMatchObject({
-      fills: [RED],
-      strokes: [stroke(BLUE)],
+    editor.updateNode(id, {
+      fills: [RED, GREEN],
+      strokes: [stroke(BLUE, 7), stroke(RED, 3)],
       boundVariables: {
-        'fills/0/color': 'fill-color',
-        'strokes/0/color': 'stroke-color'
+        'fills/0/color': 'fill-0',
+        'fills/1/color': 'fill-1',
+        'strokes/0/color': 'stroke-0',
+        'strokes/1/color': 'stroke-1'
+      },
+      variableBindingScales: {
+        'fills/0/opacity': 0.25,
+        'fills/1/opacity': 0.5,
+        'strokes/0/opacity': 0.75,
+        'strokes/1/opacity': 1
       }
     })
-  })
-
-  test('removing strokes keeps fill paints and bindings and is undoable', () => {
-    const { editor, id } = paintedSelection()
-
-    editor.removeSelectedStrokes()
-
-    expect(editor.graph.getNode(id)).toMatchObject({
-      fills: [RED],
-      strokes: [],
-      boundVariables: { 'fills/0/color': 'fill-color' },
-      variableBindingScales: { 'fills/0/opacity': 0.5 }
-    })
-
-    editor.undoAction()
-    expect(editor.graph.getNode(id)).toMatchObject({
-      fills: [RED],
-      strokes: [stroke(BLUE)]
-    })
-  })
-
-  test('swapping paints moves bindings with them and keeps stroke geometry', () => {
-    const { editor, id } = paintedSelection()
     const original = expectDefined(editor.graph.getNode(id))
 
     editor.swapSelectedFillsAndStrokes()
 
     const swapped = expectDefined(editor.graph.getNode(id))
-    expect(swapped.fills).toEqual([BLUE])
-    expect(swapped.strokes).toEqual([stroke(RED)])
+    expect(swapped.fills).toEqual([BLUE, RED])
+    expect(swapped.strokes).toEqual([stroke(RED, 7), stroke(GREEN, 3)])
     expect(swapped.boundVariables).toEqual({
-      'fills/0/color': 'stroke-color',
-      'strokes/0/color': 'fill-color'
+      'fills/0/color': 'stroke-0',
+      'fills/1/color': 'stroke-1',
+      'strokes/0/color': 'fill-0',
+      'strokes/1/color': 'fill-1'
     })
     expect(swapped.variableBindingScales).toEqual({
       'fills/0/opacity': 0.75,
-      'strokes/0/opacity': 0.5
+      'fills/1/opacity': 1,
+      'strokes/0/opacity': 0.25,
+      'strokes/1/opacity': 0.5
     })
 
     editor.undoAction()
     const restored = expectDefined(editor.graph.getNode(id))
     expect(restored.fills).toEqual(original.fills)
     expect(restored.strokes).toEqual(original.strokes)
-    expect(restored.boundVariables).toEqual(original.boundVariables)
-    expect(restored.variableBindingScales).toEqual(original.variableBindingScales)
-  })
 
-  test('swapping keeps each stroke paint geometry aligned by index', () => {
-    const { editor, id } = paintedSelection()
     editor.updateNode(id, {
-      fills: [RED, GREEN],
-      strokes: [stroke(BLUE, 7), stroke(RED, 3)]
-    })
-
-    editor.swapSelectedFillsAndStrokes()
-
-    expect(expectDefined(editor.graph.getNode(id)).strokes).toEqual([
-      stroke(RED, 7),
-      stroke(GREEN, 3)
-    ])
-  })
-
-  test('swapping into an empty stroke list keeps the retained stroke geometry', () => {
-    const { editor, id } = paintedSelection()
-    editor.updateNode(id, {
+      fills: [RED],
       strokes: [],
+      boundVariables: { 'fills/0/color': 'fill-color' },
+      variableBindingScales: { 'fills/0/opacity': 0.5 },
       strokeCap: 'SQUARE',
       strokeJoin: 'ROUND',
       dashPattern: [8, 4]
@@ -139,6 +140,7 @@ describe('selection paint actions', () => {
         dashPattern: [8, 4]
       }
     ])
+    editor.dispose()
   })
 
   test('removing fills from styled text clears its whole-text fill overrides', () => {

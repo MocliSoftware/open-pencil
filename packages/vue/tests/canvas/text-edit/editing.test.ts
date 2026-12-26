@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import { detectPlatform } from '@tanstack/hotkeys'
+
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import { createEditor, type Editor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { getStyleAt, TextEditor } from '@open-pencil/core/text'
-import type { CharacterStyleOverride, StyleRun } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, SceneNode, StyleRun } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { createTextClipboardActions } from '#vue/canvas/text-edit/clipboard'
 import { createTextEditActions } from '#vue/canvas/text-edit/editing'
 import { createTextFormattingActions } from '#vue/canvas/text-edit/formatting'
+import { createTextKeyDownHandler } from '#vue/canvas/text-edit/keyboard'
 
 const WHITE = colorToFill('#ffffff')
 const BLACK = colorToFill('#000000')
@@ -370,21 +374,19 @@ describe('formatting a text emptied while editing it', () => {
     }
   )
 
-  test.each([
-    ['LEFT', 'LEFT'],
-    ['CENTER', 'CENTER'],
-    ['RIGHT', 'RIGHT'],
-    ['JUSTIFIED', 'JUSTIFIED']
-  ] as const)('sets text alignment to %s while editing', (alignment, expected) => {
+  test('sets all text alignments while editing', () => {
     const text = emptiedText({})
-    createTextFormattingActions(text.store).setAlignment(text.read(), alignment)
+    const actions = createTextFormattingActions(text.store)
 
-    expect(text.read().textAlignHorizontal).toBe(expected)
+    for (const alignment of ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'] as const) {
+      actions.setAlignment(text.read(), alignment)
+      expect(text.read().textAlignHorizontal).toBe(alignment)
+    }
   })
 })
 
 describe('formatting at the text caret', () => {
-  test('strikethrough changes the typing style without changing existing text', () => {
+  test('strikethrough toggles the typing style without changing existing text', () => {
     const text = editStyledText('Title', [])
     placeCaret(text, 2)
 
@@ -394,18 +396,14 @@ describe('formatting at the text caret', () => {
     text.actions.insertText('X', text.read())
 
     expect(getStyleAt(text.read().styleRuns, 2).textDecoration).toBe('STRIKETHROUGH')
-  })
-
-  test('strikethrough can be removed from a caret inheriting the layer decoration', () => {
-    const text = editStyledText('Title', [])
     text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
-    placeCaret(text, 2)
+    placeCaret(text, 6)
 
     createTextFormattingActions(text.store).toggleStrikethrough(text.read())
-    text.actions.insertText('X', text.read())
+    text.actions.insertText('Y', text.read())
 
     expect(text.read().textDecoration).toBe('STRIKETHROUGH')
-    expect(getStyleAt(text.read().styleRuns, 2).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 6).textDecoration).toBe('NONE')
   })
 
   test('disabling inherited strikethrough writes NONE on the selected range', () => {
@@ -419,6 +417,69 @@ describe('formatting at the text caret', () => {
     expect(getStyleAt(text.read().styleRuns, 1).textDecoration).toBe('NONE')
     expect(getStyleAt(text.read().styleRuns, 4).textDecoration).toBe('NONE')
     expect(getStyleAt(text.read().styleRuns, 0).textDecoration).toBeUndefined()
+  })
+
+  test('dispatches the Figma text shortcut aliases and alignments', () => {
+    const text = editStyledText('Title', [])
+    const calls = {
+      links: 0,
+      strikethrough: 0,
+      alignment: [] as Array<SceneNode['textAlignHorizontal']>
+    }
+    const prevented: string[] = []
+    const handler = createTextKeyDownHandler({
+      store: text.store,
+      canvasRef: { value: null },
+      getEditingNode: text.read,
+      isComposing: () => false,
+      insertText: () => undefined,
+      deleteText: () => undefined,
+      resetBlink: () => undefined,
+      handleCopy: () => undefined,
+      handleCut: () => undefined,
+      handlePaste: async () => undefined,
+      toggleBold: () => undefined,
+      toggleItalic: () => undefined,
+      toggleUnderline: () => undefined,
+      toggleStrikethrough: () => {
+        calls.strikethrough++
+      },
+      setAlignment: (_node, alignment) => {
+        calls.alignment.push(alignment)
+      },
+      toggleListType: () => undefined,
+      changeIndentation: () => false,
+      addLink: () => {
+        calls.links++
+      },
+      specInsertTakes: () => false
+    })
+    const event = (
+      code: string,
+      modifiers: Partial<Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>>
+    ) =>
+      asDouble<KeyboardEvent>({
+        code,
+        key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code,
+        ...modifiers,
+        getModifierState: () => false,
+        preventDefault: () => prevented.push(code)
+      })
+    const mod = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true }
+
+    handler(event('KeyK', mod))
+    handler(event('KeyU', { ...mod, shiftKey: true }))
+    handler(event('KeyX', { ...mod, shiftKey: true }))
+    for (const [code] of [['KeyL'], ['KeyT'], ['KeyR'], ['KeyJ']] as const) {
+      handler(event(code, { ...mod, altKey: true }))
+    }
+
+    expect(calls).toEqual({
+      links: 2,
+      strikethrough: 1,
+      alignment: ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED']
+    })
+    expect(prevented).toEqual(['KeyK', 'KeyU', 'KeyX', 'KeyL', 'KeyT', 'KeyR', 'KeyJ'])
   })
 })
 
