@@ -64,7 +64,7 @@ export function nodeFillSource(graph: SceneGraph, node: SceneNode): NodeFillSour
     appendFillSource(
       source,
       run.style.fills,
-      run.style.boundVariables ?? {},
+      run.style.boundVariables ?? node.boundVariables,
       node.variableBindingScales
     )
   }

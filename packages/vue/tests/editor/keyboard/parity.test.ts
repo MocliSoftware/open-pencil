@@ -1,7 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import type { Editor } from '@open-pencil/core'
+import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { Fill, Stroke, VectorRegion } from '@open-pencil/scene-graph'
+
+import type { useEditorCommands } from '#vue/editor/commands'
 
 import { createKeyboardHarness } from './harness'
 
@@ -160,6 +164,47 @@ describe('shortcut parity', () => {
     press('Slash', { key: '/', altKey: true })
 
     expect(editor.graph.getNode(text.id)?.styleRuns).toEqual([])
+  })
+
+  test('paint commands stay unavailable for an explicitly empty selected range', async () => {
+    let commands: ReturnType<typeof useEditorCommands> | undefined
+    const editor = mountKeyboard({}, (mounted) => {
+      commands = mounted
+    })
+    const ck = await getCanvasKit()
+    const surface = ck.MakeSurface(200, 200)
+    if (!surface) throw new Error('Expected a CanvasKit surface')
+    const renderer = new SkiaRenderer(ck, surface)
+    editor.setCanvasKit(ck, renderer)
+    await renderer.loadFonts()
+    const fill = {
+      type: 'SOLID' as const,
+      color: { r: 0, g: 0, b: 1, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'AB',
+      fills: [],
+      styleRuns: [
+        { start: 0, length: 1, style: { fills: [] } },
+        { start: 1, length: 1, style: { fills: [fill] } }
+      ]
+    })
+    try {
+      editor.select([text.id])
+      editor.startTextEditing(text.id)
+      const state = editor.textEditor?.state
+      if (!state) throw new Error('Expected mounted text state')
+      if (!commands) throw new Error('Expected mounted command state')
+      state.selectionAnchor = 0
+      state.cursor = 1
+
+      expect(commands.commands['selection.removeFill'].enabled.value).toBe(false)
+      expect(commands.commands['selection.swapFillAndStroke'].enabled.value).toBe(false)
+    } finally {
+      renderer.destroy()
+    }
   })
 
   test('paint shortcuts target a fill available only through a region style', () => {

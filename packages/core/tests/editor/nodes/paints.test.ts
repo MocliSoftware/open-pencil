@@ -416,6 +416,62 @@ describe('selection paint actions', () => {
     editor.dispose()
   })
 
+  test('swapping a run-only fill inherits layer binding metadata and undoes exactly', () => {
+    const editor = createEditor()
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'Title',
+      fills: [],
+      boundVariables: { 'fills/0/color': 'layer-fill' },
+      variableBindingScales: { 'fills/0/opacity': 0.5 },
+      styleRuns: [{ start: 1, length: 4, style: { fills: [BLUE] } }]
+    })
+    editor.select([text.id])
+    const original = paintSnapshot(text)
+
+    editor.swapSelectedFillsAndStrokes()
+
+    const swapped = expectDefined(editor.graph.getNode(text.id))
+    expect(swapped.strokes).toEqual([
+      {
+        ...BLUE,
+        weight: expect.any(Number),
+        align: expect.any(String),
+        cap: expect.any(String),
+        join: expect.any(String)
+      }
+    ])
+    expect(swapped.boundVariables).toEqual({ 'strokes/0/color': 'layer-fill' })
+    expect(swapped.variableBindingScales).toEqual({ 'strokes/0/opacity': 0.5 })
+    expect(swapped.styleRuns).toEqual([])
+
+    editor.undoAction()
+    expect(paintSnapshot(expectDefined(editor.graph.getNode(text.id)))).toEqual(original)
+    editor.dispose()
+  })
+
+  test('an explicit empty run binding override stays unbound during swap', () => {
+    const editor = createEditor()
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'Title',
+      fills: [],
+      boundVariables: { 'fills/0/color': 'layer-fill' },
+      variableBindingScales: { 'fills/0/opacity': 0.5 },
+      styleRuns: [
+        {
+          start: 1,
+          length: 4,
+          style: { fills: [BLUE], boundVariables: {} }
+        }
+      ]
+    })
+    editor.select([text.id])
+
+    editor.swapSelectedFillsAndStrokes()
+
+    expect(expectDefined(editor.graph.getNode(text.id)).boundVariables).toEqual({})
+    editor.dispose()
+  })
+
   test('removing a selected-range fill preserves layer paint metadata and exact undo', async () => {
     const { editor, id, node } = await editWorld({
       fills: [RED],

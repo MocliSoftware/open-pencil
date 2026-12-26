@@ -6,6 +6,7 @@ import { createEditor, type Editor } from '@open-pencil/core'
 import { asDouble } from '@open-pencil/test-support/doubles'
 import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 
+import { useEditorCommands } from '#vue/editor/commands'
 import { provideEditor } from '#vue/editor/context'
 import { useEditorKeyboard, type EditorKeyboardOptions } from '#vue/editor/keyboard'
 
@@ -62,10 +63,14 @@ export function createKeyboardHarness() {
     await dom.happyDOM.close()
   }
 
-  function mountKeyboard(options: EditorKeyboardOptions = {}): Editor {
+  function mountKeyboard(
+    options: EditorKeyboardOptions = {},
+    observeCommands?: (commands: ReturnType<typeof useEditorCommands>) => void
+  ): Editor {
     const editor = createEditor()
     const Keyboard = defineComponent({
       setup() {
+        if (observeCommands) observeCommands(useEditorCommands())
         useEditorKeyboard(options)
         return () => h('div')
       }

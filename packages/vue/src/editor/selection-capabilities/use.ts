@@ -32,7 +32,13 @@ export function useSelectionCapabilities() {
   })
   const hasSelectedFills = useSceneComputed(() => {
     const shown = selectedNodesAsShown(editor)
-    return shown.some((node) => hasNodeFillSource(editor.graph, node))
+    return shown.some((node) => {
+      const original = editor.graph.getNode(node.id)
+      const range =
+        editor.state.editingTextId === node.id ? editor.textEditor?.getSelectionRange() : null
+      if (range) return node.fills.length > 0
+      return Boolean(original && hasNodeFillSource(editor.graph, original))
+    })
   })
 
   return {
