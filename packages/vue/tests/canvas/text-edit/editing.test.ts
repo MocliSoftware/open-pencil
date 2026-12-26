@@ -52,7 +52,18 @@ function editStyledText(text: string, styleRuns: StyleRun[]) {
   editor.state.editingTextId = node.id
   textEditor.start(node)
   const read = () => editor.graph.getNode(node.id) ?? node
-  return { read, store, textEditor, actions: createTextEditActions(store) }
+  const actions = createTextEditActions(store)
+  return {
+    read,
+    store,
+    textEditor,
+    actions,
+    formatting: createTextFormattingActions(
+      store,
+      actions.typingStyleAtCaret,
+      actions.setTypingStyleAtCaret
+    )
+  }
 }
 
 function editWhiteRunText(text: string) {
@@ -367,16 +378,35 @@ describe('formatting a text emptied while editing it', () => {
     '%s toggled while the text is empty applies to what is typed next',
     (_name, toggle, deleted, toggled) => {
       const text = emptiedText(deleted)
-      createTextFormattingActions(text.store)[toggle](text.read())
+      text.formatting[toggle](text.read())
       text.actions.insertText('A', text.read())
 
       expect(styleOfTyped(text)).toMatchObject(toggled)
     }
   )
 
+  test('strikethrough toggled off while empty applies to what is typed next', () => {
+    const text = emptiedText({ textDecoration: 'STRIKETHROUGH' })
+    text.formatting.toggleStrikethrough(text.read())
+    text.actions.insertText('A', text.read())
+
+    expect(styleOfTyped(text).textDecoration).toBe('NONE')
+  })
+
+  test('a layer fill chosen after toggling empty-text strikethrough still applies', () => {
+    const text = emptiedText({ ...WHITE_RUN, textDecoration: 'STRIKETHROUGH' })
+    text.formatting.toggleStrikethrough(text.read())
+    text.store.updateNodeWithUndo(text.read().id, { fills: [RED] }, 'Change fill')
+    text.actions.insertText('A', text.read())
+
+    const style = styleOfTyped(text)
+    expect(style.fills).toEqual([RED])
+    expect(style.textDecoration).toBe('NONE')
+  })
+
   test('sets all text alignments while editing', () => {
     const text = emptiedText({})
-    const actions = createTextFormattingActions(text.store)
+    const actions = text.formatting
 
     for (const alignment of ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'] as const) {
       actions.setAlignment(text.read(), alignment)
@@ -390,7 +420,7 @@ describe('formatting at the text caret', () => {
     const text = editStyledText('Title', [])
     placeCaret(text, 2)
 
-    createTextFormattingActions(text.store).toggleStrikethrough(text.read())
+    text.formatting.toggleStrikethrough(text.read())
     expect(text.read().textDecoration).toBe('NONE')
 
     text.actions.insertText('X', text.read())
@@ -399,7 +429,7 @@ describe('formatting at the text caret', () => {
     text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
     placeCaret(text, 6)
 
-    createTextFormattingActions(text.store).toggleStrikethrough(text.read())
+    text.formatting.toggleStrikethrough(text.read())
     text.actions.insertText('Y', text.read())
 
     expect(text.read().textDecoration).toBe('STRIKETHROUGH')
@@ -411,9 +441,24 @@ describe('formatting at the text caret', () => {
     text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
     placeCaret(text, 5, 1)
 
-    createTextFormattingActions(text.store).toggleStrikethrough(text.read())
+    text.formatting.toggleStrikethrough(text.read())
 
     expect(text.read().textDecoration).toBe('STRIKETHROUGH')
+    expect(getStyleAt(text.read().styleRuns, 1).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 4).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 0).textDecoration).toBeUndefined()
+  })
+
+  test('disabling a strikethrough override blocks an inherited underline', () => {
+    const text = editStyledText('Title', [
+      { start: 1, length: 4, style: { textDecoration: 'STRIKETHROUGH' } }
+    ])
+    text.store.updateNode(text.read().id, { textDecoration: 'UNDERLINE' })
+    placeCaret(text, 5, 1)
+
+    text.formatting.toggleStrikethrough(text.read())
+
+    expect(text.read().textDecoration).toBe('UNDERLINE')
     expect(getStyleAt(text.read().styleRuns, 1).textDecoration).toBe('NONE')
     expect(getStyleAt(text.read().styleRuns, 4).textDecoration).toBe('NONE')
     expect(getStyleAt(text.read().styleRuns, 0).textDecoration).toBeUndefined()

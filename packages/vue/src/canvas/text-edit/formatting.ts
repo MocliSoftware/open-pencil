@@ -8,9 +8,13 @@ import {
   toggleDecorationInRange,
   toggleItalicInRange
 } from '@open-pencil/core/text'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
 
-export function createTextFormattingActions(store: Editor) {
+export function createTextFormattingActions(
+  store: Editor,
+  typingStyleAtCaret: (index: number) => CharacterStyleOverride | null,
+  setTypingStyleAtCaret: (index: number, style: CharacterStyleOverride) => void
+) {
   function applyFormatting(nodeId: string, changes: Partial<SceneNode>, label: string) {
     store.runTextEditStep(() => store.updateNodeWithUndo(nodeId, changes, label))
     const updated = store.graph.getNode(nodeId)
@@ -86,7 +90,7 @@ export function createTextFormattingActions(store: Editor) {
         node.text.length
       )
       const runs =
-        node.textDecoration === decoration && toggled.newDeco === 'NONE'
+        node.textDecoration !== 'NONE' && toggled.newDeco === 'NONE'
           ? applyStyleToRange(
               node.styleRuns,
               range[0],
@@ -101,12 +105,12 @@ export function createTextFormattingActions(store: Editor) {
     const caret = editor?.caretIndex
     if (caret !== null && caret !== undefined) {
       const typing =
-        editor?.typingStyleAt(caret) ??
+        typingStyleAtCaret(caret) ??
         insertedStyleAt(node.styleRuns, node.text.length, caret, 'BEFORE')
       const source = Math.min(Math.max(caret - 1, 0), Math.max(node.text.length - 1, 0))
       const inherited = getStyleAt(node.styleRuns, source).textDecoration ?? node.textDecoration
       const current = typing.textDecoration ?? inherited
-      editor?.setTypingStyle({
+      setTypingStyleAtCaret(caret, {
         ...typing,
         textDecoration: current === decoration ? 'NONE' : decoration
       })

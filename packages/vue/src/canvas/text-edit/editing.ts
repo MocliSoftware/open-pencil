@@ -1,4 +1,5 @@
 import { useIntervalFn } from '@vueuse/core'
+import { omit } from 'es-toolkit/object'
 import type { ShallowRef } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
@@ -204,11 +205,41 @@ export function createTextEditActions(store: Editor) {
     styleOfEmptiedText = { session, style, stopWatchingNode }
   }
 
-  function emptiedTextStyle(): CharacterStyleOverride {
+  function rememberedEmptiedTextStyle(): CharacterStyleOverride | null {
     if (!styleOfEmptiedText || styleOfEmptiedText.session !== store.textEditor?.state) {
-      return {}
+      return null
     }
     return styleOfEmptiedText.style
+  }
+
+  function retainedEmptiedTextStyle(): CharacterStyleOverride | null {
+    return getEditingNode()?.text.length === 0 ? rememberedEmptiedTextStyle() : null
+  }
+
+  function emptiedTextStyle(): CharacterStyleOverride {
+    return rememberedEmptiedTextStyle() ?? {}
+  }
+
+  function typingStyleAtCaret(index: number): CharacterStyleOverride | null {
+    const typing = store.textEditor?.typingStyleAt(index)
+    const retained = retainedEmptiedTextStyle()
+    return retained ? { ...retained, ...typing } : (typing ?? null)
+  }
+
+  function setTypingStyleAtCaret(index: number, style: CharacterStyleOverride) {
+    const editor = store.textEditor
+    if (!editor) return
+    const retained = retainedEmptiedTextStyle()
+    if (!retained) {
+      editor.setTypingStyle(style)
+      return
+    }
+    const typing = editor.typingStyleAt(index) ?? {}
+    editor.setTypingStyle(
+      retained.textDecoration === style.textDecoration
+        ? omit(typing, ['textDecoration'])
+        : { ...typing, textDecoration: style.textDecoration }
+    )
   }
 
   function runsAfterTypingInSession(
@@ -219,7 +250,7 @@ export function createTextEditActions(store: Editor) {
     typedLength: number
   ): StyleRun[] {
     // A style set for the caret, as after a typed mark ends, wins over the character before it.
-    const typing = start === end ? store.textEditor?.typingStyleAt(start) : null
+    const typing = start === end ? typingStyleAtCaret(start) : null
     if (typing) return insertRunsWithStyle(runs, start, typedLength, typing)
     if (textLength > 0) {
       return runsAfterTyping(runs, textLength, start, end, typedLength)
@@ -374,6 +405,8 @@ export function createTextEditActions(store: Editor) {
     replaceComposedText,
     restoreComposition,
     finishComposition,
-    deleteText
+    deleteText,
+    typingStyleAtCaret,
+    setTypingStyleAtCaret
   }
 }
