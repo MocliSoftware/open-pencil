@@ -1,10 +1,16 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
 const zero = { x: 0, y: 0 }
+
+const editors: Editor[] = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
 
 /** An open path through four points: 0 → 1 → 2 → 3. */
 const PATH: VectorNetwork = {
@@ -32,6 +38,7 @@ function editPath(network: VectorNetwork = PATH) {
     vectorNetwork: network
   })
   const editor = createEditor({ graph })
+  editors.push(editor)
   editor.enterNodeEditMode(vector.id)
   return { editor, graph, vector, es: expectDefined(editor.state.nodeEditState) }
 }
