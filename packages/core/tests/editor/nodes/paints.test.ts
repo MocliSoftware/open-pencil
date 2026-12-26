@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { editingWorldFixture } from '#core-tests/editor/text/helpers'
 
 import { createEditor } from '@open-pencil/core'
-import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { Fill, SceneNode, Stroke, VectorRegion } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -22,7 +22,34 @@ function paintSnapshot(node: SceneNode) {
     strokes: node.strokes,
     boundVariables: node.boundVariables,
     variableBindingScales: node.variableBindingScales,
-    styleRuns: node.styleRuns
+    styleRuns: node.styleRuns,
+    vectorNetwork: node.vectorNetwork
+  })
+}
+
+function regionVector(
+  editor: ReturnType<typeof createEditor>,
+  regions: VectorRegion[],
+  fills: Fill[] = [],
+  strokes: Stroke[] = []
+) {
+  const zero = { x: 0, y: 0 }
+  return editor.graph.createNode('VECTOR', editor.state.currentPageId, {
+    fills,
+    strokes,
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 0, y: 10 }
+      ],
+      segments: [
+        { start: 0, end: 1, tangentStart: zero, tangentEnd: zero },
+        { start: 1, end: 2, tangentStart: zero, tangentEnd: zero },
+        { start: 2, end: 0, tangentStart: zero, tangentEnd: zero }
+      ],
+      regions
+    }
   })
 }
 
@@ -152,6 +179,122 @@ describe('selection paint actions', () => {
         dashPattern: [8, 4]
       }
     ])
+    editor.dispose()
+  })
+
+  test('removing region-only fills clears every region and undoes', () => {
+    const editor = createEditor()
+    const vector = regionVector(editor, [
+      { windingRule: 'NONZERO', loops: [[0, 1, 2]], fills: [RED] },
+      { windingRule: 'EVENODD', loops: [[0, 2, 1]], fills: [BLUE] }
+    ])
+    editor.select([vector.id])
+    const original = paintSnapshot(vector)
+
+    editor.removeSelectedFills()
+
+    const removed = expectDefined(editor.graph.getNode(vector.id))
+    expect(removed.fills).toEqual([])
+    expect(removed.vectorNetwork?.regions).toEqual([
+      { windingRule: 'NONZERO', loops: [[0, 1, 2]] },
+      { windingRule: 'EVENODD', loops: [[0, 2, 1]] }
+    ])
+
+    editor.undoAction()
+    expect(paintSnapshot(expectDefined(editor.graph.getNode(vector.id)))).toEqual(original)
+    editor.dispose()
+  })
+
+  test('swapping a region style resolves its paints and bindings, and undoes', () => {
+    const editor = createEditor()
+    const style = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+      fills: [BLUE],
+      sharedStyleType: 'FILL',
+      internalOnly: true,
+      boundVariables: { 'fills/0/color': 'brand' },
+      variableBindingScales: { 'fills/0/opacity': 0.5 }
+    })
+    style.source.id = 'style:brand'
+    const vector = regionVector(
+      editor,
+      [{ windingRule: 'NONZERO', loops: [[0, 1, 2]], fillStyleId: style.source.id }],
+      [],
+      [stroke(GREEN)]
+    )
+    editor.graph.updateNode(vector.id, {
+      boundVariables: { 'strokes/0/color': 'outline' },
+      variableBindingScales: { 'strokes/0/opacity': 0.75 }
+    })
+    editor.select([vector.id])
+    const original = paintSnapshot(vector)
+
+    editor.swapSelectedFillsAndStrokes()
+
+    const swapped = expectDefined(editor.graph.getNode(vector.id))
+    expect(swapped.fills).toEqual([GREEN])
+    expect(swapped.strokes).toEqual([stroke(BLUE, 7)])
+    expect(swapped.boundVariables).toEqual({
+      'fills/0/color': 'outline',
+      'strokes/0/color': 'brand'
+    })
+    expect(swapped.variableBindingScales).toEqual({
+      'fills/0/opacity': 0.75,
+      'strokes/0/opacity': 0.5
+    })
+    expect(swapped.vectorNetwork?.regions).toEqual([{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }])
+
+    editor.undoAction()
+    expect(paintSnapshot(expectDefined(editor.graph.getNode(vector.id)))).toEqual(original)
+    editor.dispose()
+  })
+
+  test('removing mixed layer and region fills clears both and undoes', () => {
+    const editor = createEditor()
+    const vector = regionVector(
+      editor,
+      [
+        { windingRule: 'NONZERO', loops: [[0, 1, 2]] },
+        { windingRule: 'EVENODD', loops: [[0, 2, 1]], fills: [BLUE] }
+      ],
+      [RED]
+    )
+    editor.select([vector.id])
+    const original = paintSnapshot(vector)
+
+    editor.removeSelectedFills()
+
+    const removed = expectDefined(editor.graph.getNode(vector.id))
+    expect(removed.fills).toEqual([])
+    expect(removed.vectorNetwork?.regions.every((region) => region.fills === undefined)).toBe(true)
+
+    editor.undoAction()
+    expect(paintSnapshot(expectDefined(editor.graph.getNode(vector.id)))).toEqual(original)
+    editor.dispose()
+  })
+
+  test('swapping mixed layer and region fills keeps every source and undoes', () => {
+    const editor = createEditor()
+    const vector = regionVector(
+      editor,
+      [
+        { windingRule: 'NONZERO', loops: [[0, 1, 2]] },
+        { windingRule: 'EVENODD', loops: [[0, 2, 1]], fills: [BLUE] }
+      ],
+      [RED],
+      [stroke(GREEN, 7)]
+    )
+    editor.select([vector.id])
+    const original = paintSnapshot(vector)
+
+    editor.swapSelectedFillsAndStrokes()
+
+    const swapped = expectDefined(editor.graph.getNode(vector.id))
+    expect(swapped.fills).toEqual([GREEN])
+    expect(swapped.strokes).toEqual([stroke(RED, 7), expect.objectContaining(BLUE)])
+    expect(swapped.vectorNetwork?.regions.every((region) => region.fills === undefined)).toBe(true)
+
+    editor.undoAction()
+    expect(paintSnapshot(expectDefined(editor.graph.getNode(vector.id)))).toEqual(original)
     editor.dispose()
   })
 

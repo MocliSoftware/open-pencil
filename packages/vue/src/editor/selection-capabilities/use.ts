@@ -2,6 +2,7 @@ import { computed, shallowRef } from 'vue'
 
 import { canMakeBooleanSourceNode, layersToOutline } from '@open-pencil/core/canvas'
 import { takesSkew } from '@open-pencil/core/geometry'
+import { hasNodeFillSource } from '@open-pencil/scene-graph/paints'
 
 import { useEditorEvent } from '#vue/editor/events/use'
 import { selectedNodesAsShown } from '#vue/editor/selection-state/nodes'
@@ -31,17 +32,7 @@ export function useSelectionCapabilities() {
   })
   const hasSelectedFills = useSceneComputed(() => {
     const shown = selectedNodesAsShown(editor)
-    return shown.some((node) => {
-      const original = editor.graph.getNode(node.id)
-      const range =
-        editor.state.editingTextId === node.id ? editor.textEditor?.getSelectionRange() : null
-      if (range) return node.fills.length > 0
-      return Boolean(
-        original &&
-        (original.fills.length > 0 ||
-          original.styleRuns.some((run) => Boolean(run.style.fills?.length)))
-      )
-    })
+    return shown.some((node) => hasNodeFillSource(editor.graph, node))
   })
 
   return {

@@ -2,6 +2,7 @@ import { omit } from 'es-toolkit/object'
 
 import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
+import { nodeFillSource, type NodeFillSource } from '@open-pencil/scene-graph/paints'
 import { listBindingsAfterEdit } from '@open-pencil/scene-graph/variables'
 
 import type { createTextSelectionStyle } from '#core/editor/text/selection-style'
@@ -66,27 +67,18 @@ export function createTextSelectionPaintActions(
       updateLayerWithUndo(target, next, label)
     )
 
-  function selectedFillSource(node: SceneNode): {
-    fills: Fill[]
-    boundVariables: Readonly<Record<string, string>>
-  } {
+  function selectedFillSource(node: SceneNode): NodeFillSource {
     const range =
       ctx.state.editingTextId === node.id ? ctx.getTextEditor()?.getSelectionRange() : null
     if (range) {
       const style = textSelectionStyle.selectionStyle(node)
       return {
         fills: style?.fills ?? node.fills,
-        boundVariables: style?.boundVariables ?? node.boundVariables
+        boundVariables: style?.boundVariables ?? node.boundVariables,
+        variableBindingScales: node.variableBindingScales
       }
     }
-    if (node.fills.length > 0) {
-      return { fills: node.fills, boundVariables: node.boundVariables }
-    }
-    const run = node.styleRuns.find(({ style }) => style.fills?.length)
-    return {
-      fills: run?.style.fills ?? node.fills,
-      boundVariables: run?.style.boundVariables ?? node.boundVariables
-    }
+    return nodeFillSource(ctx.graph, node)
   }
 
   function selectedPaints(node: SceneNode, list: PaintList): Fill[] | Stroke[] {
@@ -138,7 +130,10 @@ export function createTextSelectionPaintActions(
               strokeFromFill(node, fill, node.strokes[index])
             ),
             boundVariables: swapPaintBindings(node.boundVariables, fillSource.boundVariables),
-            variableBindingScales: swapPaintBindings(node.variableBindingScales)
+            variableBindingScales: swapPaintBindings(
+              node.variableBindingScales,
+              fillSource.variableBindingScales
+            )
           }),
           'Swap fill and stroke'
         )

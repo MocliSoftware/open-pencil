@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
+import type { Editor } from '@open-pencil/core'
+import type { Fill, Stroke, VectorRegion } from '@open-pencil/scene-graph'
+
 import { createKeyboardHarness } from './harness'
 
 const keyboard = createKeyboardHarness()
@@ -8,6 +11,34 @@ const { dom, mountKeyboard, press, pressOn } = keyboard
 beforeAll(keyboard.install)
 afterEach(keyboard.cleanup)
 afterAll(keyboard.dispose)
+
+function regionVector(
+  editor: Editor,
+  regions: VectorRegion[],
+  fills: Fill[] = [],
+  strokes: Stroke[] = []
+) {
+  const zero = { x: 0, y: 0 }
+  return editor.graph.createNode('VECTOR', editor.state.currentPageId, {
+    fills,
+    strokes,
+    width: 10,
+    height: 10,
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 0, y: 10 }
+      ],
+      segments: [
+        { start: 0, end: 1, tangentStart: zero, tangentEnd: zero },
+        { start: 1, end: 2, tangentStart: zero, tangentEnd: zero },
+        { start: 2, end: 0, tangentStart: zero, tangentEnd: zero }
+      ],
+      regions
+    }
+  })
+}
 
 describe('shortcut parity', () => {
   test('Home and End choose adjacent frames on the canvas, not on a focused splitter', () => {
@@ -129,5 +160,90 @@ describe('shortcut parity', () => {
     press('Slash', { key: '/', altKey: true })
 
     expect(editor.graph.getNode(text.id)?.styleRuns).toEqual([])
+  })
+
+  test('paint shortcuts target a fill available only through a region style', () => {
+    const editor = mountKeyboard()
+    const blue = {
+      type: 'SOLID' as const,
+      color: { r: 0, g: 0, b: 1, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const green = {
+      type: 'SOLID' as const,
+      color: { r: 0, g: 1, b: 0, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const style = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+      fills: [blue],
+      sharedStyleType: 'FILL',
+      internalOnly: true
+    })
+    style.source.id = 'style:brand'
+    const vector = regionVector(
+      editor,
+      [{ windingRule: 'NONZERO', loops: [[0, 1, 2]], fillStyleId: style.source.id }],
+      [],
+      [{ ...green, weight: 7, align: 'OUTSIDE', cap: 'NONE', join: 'MITER' }]
+    )
+    editor.select([vector.id])
+
+    press('KeyX', { key: 'x', shiftKey: true })
+    expect(editor.graph.getNode(vector.id)?.fills).toEqual([green])
+    expect(editor.graph.getNode(vector.id)?.strokes[0]).toMatchObject(blue)
+
+    editor.undoAction()
+    press('Slash', { key: '/', altKey: true })
+
+    expect(editor.graph.getNode(vector.id)?.vectorNetwork?.regions).toEqual([
+      { windingRule: 'NONZERO', loops: [[0, 1, 2]] }
+    ])
+  })
+
+  test('paint shortcuts swap and remove mixed layer and region fills', () => {
+    const editor = mountKeyboard()
+    const red = {
+      type: 'SOLID' as const,
+      color: { r: 1, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const blue = {
+      type: 'SOLID' as const,
+      color: { r: 0, g: 0, b: 1, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const green = {
+      type: 'SOLID' as const,
+      color: { r: 0, g: 1, b: 0, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const vector = regionVector(
+      editor,
+      [
+        { windingRule: 'NONZERO', loops: [[0, 1, 2]] },
+        { windingRule: 'EVENODD', loops: [[0, 2, 1]], fills: [blue] }
+      ],
+      [red],
+      [{ ...green, weight: 7, align: 'OUTSIDE', cap: 'NONE', join: 'MITER' }]
+    )
+    editor.select([vector.id])
+
+    press('KeyX', { key: 'x', shiftKey: true })
+    expect(editor.graph.getNode(vector.id)?.strokes).toEqual([
+      expect.objectContaining(red),
+      expect.objectContaining(blue)
+    ])
+
+    editor.undoAction()
+    press('Slash', { key: '/', altKey: true })
+
+    const removed = editor.graph.getNode(vector.id)
+    expect(removed?.fills).toEqual([])
+    expect(removed?.vectorNetwork?.regions.every((region) => region.fills === undefined)).toBe(true)
   })
 })
