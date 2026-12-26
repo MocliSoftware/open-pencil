@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
+import { colorToFill } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
 const zero = { x: 0, y: 0 }
 
@@ -22,13 +23,13 @@ const PATH: VectorNetwork = {
   regions: []
 }
 
-function editPath() {
+function editPath(network: VectorNetwork = PATH) {
   const graph = new SceneGraph()
   const pageId = expectDefined(graph.getPages()[0]).id
   const vector = graph.createNode('VECTOR', pageId, {
     width: 100,
     height: 100,
-    vectorNetwork: PATH
+    vectorNetwork: network
   })
   const editor = createEditor({ graph })
   editor.enterNodeEditMode(vector.id)
@@ -96,4 +97,66 @@ test('Delete and heal removes selected points and joins their neighboring segmen
 
   editor.undoAction()
   expect(expectDefined(editor.state.nodeEditState).vertices).toHaveLength(4)
+})
+
+test.each([
+  ['Shift+Delete', true],
+  ['Remove vertex', false]
+] as const)('%s preserves region paints through edit, commit, and undo', (_name, heal) => {
+  const red = colorToFill('#ff0000')
+  const blue = colorToFill('#0000ff')
+  const network: VectorNetwork = {
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
+      { x: 200, y: 0 },
+      { x: 300, y: 0 },
+      { x: 200, y: 100 }
+    ],
+    segments: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 0],
+      [4, 5],
+      [5, 6],
+      [6, 4]
+    ].map(([start, end]) => ({ start, end, tangentStart: zero, tangentEnd: zero })),
+    regions: [
+      {
+        windingRule: 'NONZERO',
+        loops: [[0, 1, 2, 3]],
+        fills: [red],
+        fillStyleId: 'style:red'
+      },
+      {
+        windingRule: 'EVENODD',
+        loops: [[4, 5, 6]],
+        fills: [blue],
+        fillStyleId: 'style:blue'
+      }
+    ]
+  }
+  const { editor, graph, vector, es } = editPath(network)
+  const regionPaints = (regions: VectorNetwork['regions']) =>
+    regions.map(({ fills, fillStyleId }) => ({ fills, fillStyleId }))
+  const expected = regionPaints(network.regions)
+
+  if (heal) {
+    es.selectedVertexIndices = new Set([1])
+    expect(editor.nodeEditDeleteAndHealSelected()).toBe(true)
+  } else {
+    editor.nodeEditRemoveVertex(1)
+  }
+
+  expect(regionPaints(expectDefined(editor.state.nodeEditState).regions)).toEqual(expected)
+  editor.commitNodeEditChanges()
+  expect(regionPaints(expectDefined(graph.getNode(vector.id)?.vectorNetwork).regions)).toEqual(
+    expected
+  )
+
+  editor.undoAction()
+  expect(regionPaints(expectDefined(editor.state.nodeEditState).regions)).toEqual(expected)
 })
