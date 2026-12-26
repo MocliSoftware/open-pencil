@@ -101,4 +101,33 @@ describe('shortcut parity', () => {
       { ...fill, weight: 4, align: 'CENTER', cap: 'NONE', join: 'MITER' }
     ])
   })
+
+  test('paint shortcuts target fills stored only in text runs', () => {
+    const editor = mountKeyboard()
+    const fill = {
+      type: 'SOLID' as const,
+      color: { r: 0, g: 0, b: 1, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'Title',
+      fills: [],
+      styleRuns: [{ start: 1, length: 4, style: { fills: [fill] } }]
+    })
+    editor.select([text.id])
+
+    press('KeyX', { key: 'x', shiftKey: true })
+
+    const swapped = editor.graph.getNode(text.id)
+    expect(swapped?.fills).toEqual([])
+    expect(swapped?.strokes).toHaveLength(1)
+    expect(swapped?.strokes[0]?.color).toEqual(fill.color)
+    expect(swapped?.styleRuns).toEqual([])
+
+    editor.undoAction()
+    press('Slash', { key: '/', altKey: true })
+
+    expect(editor.graph.getNode(text.id)?.styleRuns).toEqual([])
+  })
 })

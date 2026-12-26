@@ -34,18 +34,22 @@ function strokeFromFill(node: SceneNode, fill: Fill, source: Stroke | undefined)
   return next
 }
 
-function swapListBindings<Value>(
-  bindings: Readonly<Partial<Record<string, Value>>>
+function swapPaintBindings<Value>(
+  bindings: Readonly<Partial<Record<string, Value>>>,
+  fillBindings: Readonly<Partial<Record<string, Value>>> = bindings
 ): Record<string, Value> {
   const swapped: Record<string, Value> = {}
   for (const [field, value] of Object.entries(bindings)) {
     if (value === undefined) continue
-    if (field.startsWith('fills/')) {
-      swapped[`strokes/${field.slice('fills/'.length)}`] = value
-    } else if (field.startsWith('strokes/')) {
+    if (field.startsWith('strokes/')) {
       swapped[`fills/${field.slice('strokes/'.length)}`] = value
-    } else {
+    } else if (!field.startsWith('fills/')) {
       swapped[field] = value
+    }
+  }
+  for (const [field, value] of Object.entries(fillBindings)) {
+    if (value !== undefined && field.startsWith('fills/')) {
+      swapped[`strokes/${field.slice('fills/'.length)}`] = value
     }
   }
   return swapped
@@ -62,10 +66,37 @@ export function createTextSelectionPaintActions(
       updateLayerWithUndo(target, next, label)
     )
 
+  function selectedFillSource(node: SceneNode): {
+    fills: Fill[]
+    boundVariables: Readonly<Record<string, string>>
+  } {
+    const range =
+      ctx.state.editingTextId === node.id ? ctx.getTextEditor()?.getSelectionRange() : null
+    if (range) {
+      const style = textSelectionStyle.selectionStyle(node)
+      return {
+        fills: style?.fills ?? node.fills,
+        boundVariables: style?.boundVariables ?? node.boundVariables
+      }
+    }
+    if (node.fills.length > 0) {
+      return { fills: node.fills, boundVariables: node.boundVariables }
+    }
+    const run = node.styleRuns.find(({ style }) => style.fills?.length)
+    return {
+      fills: run?.style.fills ?? node.fills,
+      boundVariables: run?.style.boundVariables ?? node.boundVariables
+    }
+  }
+
+  function selectedPaints(node: SceneNode, list: PaintList): Fill[] | Stroke[] {
+    return list === 'strokes' ? node.strokes : selectedFillSource(node).fills
+  }
+
   function selectedNodesWith(list: PaintList): SceneNode[] {
     return [...ctx.state.selectedIds].flatMap((id) => {
       const node = ctx.graph.getNode(id)
-      return node && node[list].length > 0 ? [node] : []
+      return node && selectedPaints(node, list).length > 0 ? [node] : []
     })
   }
 
@@ -98,15 +129,16 @@ export function createTextSelectionPaintActions(
     if (ctx.state.editingTextId) runTextEditStep(() => undefined)
     ctx.undo.runBatch('Swap fill and stroke', () => {
       for (const node of targets) {
+        const fillSource = selectedFillSource(node)
         updateNodeWithUndo(
           node.id,
           textSelectionStyle.layerChanges(node.id, {
             fills: node.strokes.map(fillFromStroke),
-            strokes: node.fills.map((fill, index) =>
+            strokes: fillSource.fills.map((fill, index) =>
               strokeFromFill(node, fill, node.strokes[index])
             ),
-            boundVariables: swapListBindings(node.boundVariables),
-            variableBindingScales: swapListBindings(node.variableBindingScales)
+            boundVariables: swapPaintBindings(node.boundVariables, fillSource.boundVariables),
+            variableBindingScales: swapPaintBindings(node.variableBindingScales)
           }),
           'Swap fill and stroke'
         )

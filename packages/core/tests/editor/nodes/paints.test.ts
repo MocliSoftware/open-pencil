@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { editingWorldFixture } from '#core-tests/editor/text/helpers'
 
 import { createEditor } from '@open-pencil/core'
-import type { Fill, Stroke } from '@open-pencil/scene-graph'
+import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -14,6 +14,16 @@ const editWorld = editingWorldFixture()
 
 function stroke(fill: Fill, weight = 7): Stroke {
   return { ...fill, weight, align: 'OUTSIDE', cap: 'ROUND', join: 'MITER' }
+}
+
+function paintSnapshot(node: SceneNode) {
+  return structuredClone({
+    fills: node.fills,
+    strokes: node.strokes,
+    boundVariables: node.boundVariables,
+    variableBindingScales: node.variableBindingScales,
+    styleRuns: node.styleRuns
+  })
 }
 
 function paintedSelection() {
@@ -53,7 +63,7 @@ describe('selection paint actions', () => {
 
     for (const { list, remove, variables, scales } of cases) {
       const { editor, id } = paintedSelection()
-      const original = expectDefined(editor.graph.getNode(id))
+      const original = paintSnapshot(expectDefined(editor.graph.getNode(id)))
 
       remove(editor)
 
@@ -93,7 +103,7 @@ describe('selection paint actions', () => {
         'strokes/1/opacity': 1
       }
     })
-    const original = expectDefined(editor.graph.getNode(id))
+    const original = paintSnapshot(expectDefined(editor.graph.getNode(id)))
 
     editor.swapSelectedFillsAndStrokes()
 
@@ -117,6 +127,8 @@ describe('selection paint actions', () => {
     const restored = expectDefined(editor.graph.getNode(id))
     expect(restored.fills).toEqual(original.fills)
     expect(restored.strokes).toEqual(original.strokes)
+    expect(restored.boundVariables).toEqual(original.boundVariables)
+    expect(restored.variableBindingScales).toEqual(original.variableBindingScales)
 
     editor.updateNode(id, {
       fills: [RED],
@@ -188,6 +200,170 @@ describe('selection paint actions', () => {
 
     expect(node().fills).toEqual([RED])
     expect(node().styleRuns).toEqual([{ start: 6, length: 5, style: { fills: [] } }])
+  })
+
+  test('removing a text fill stored only in a run updates the whole text and undoes', () => {
+    const editor = createEditor()
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'Title',
+      fills: [],
+      styleRuns: [
+        {
+          start: 1,
+          length: 4,
+          style: {
+            fills: [BLUE],
+            boundVariables: { 'fills/0/color': 'range-fill' }
+          }
+        }
+      ]
+    })
+    editor.select([text.id])
+    const original = paintSnapshot(text)
+
+    editor.removeSelectedFills()
+
+    const updated = expectDefined(editor.graph.getNode(text.id))
+    expect(updated.fills).toEqual([])
+    expect(updated.styleRuns).toEqual([])
+    expect(updated.boundVariables).toEqual({})
+
+    editor.undoAction()
+    expect(paintSnapshot(expectDefined(editor.graph.getNode(text.id)))).toEqual(original)
+    editor.dispose()
+  })
+
+  test('swapping a text fill stored only in a run uses it as the stroke and undoes', () => {
+    const editor = createEditor()
+    const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
+      text: 'Title',
+      fills: [],
+      styleRuns: [
+        {
+          start: 1,
+          length: 4,
+          style: {
+            fills: [BLUE],
+            boundVariables: { 'fills/0/color': 'range-fill' }
+          }
+        }
+      ]
+    })
+    editor.select([text.id])
+    const original = paintSnapshot(text)
+
+    editor.swapSelectedFillsAndStrokes()
+
+    const updated = expectDefined(editor.graph.getNode(text.id))
+    expect(updated.fills).toEqual([])
+    expect(updated.strokes).toEqual([
+      {
+        ...BLUE,
+        weight: expect.any(Number),
+        align: expect.any(String),
+        cap: expect.any(String),
+        join: expect.any(String)
+      }
+    ])
+    expect(updated.styleRuns).toEqual([])
+    expect(updated.boundVariables).toEqual({ 'strokes/0/color': 'range-fill' })
+
+    editor.undoAction()
+    expect(paintSnapshot(expectDefined(editor.graph.getNode(text.id)))).toEqual(original)
+    editor.dispose()
+  })
+
+  test('removing a selected-range fill preserves layer paint metadata and exact undo', async () => {
+    const { editor, id, node } = await editWorld({
+      fills: [RED],
+      strokes: [stroke(BLUE)],
+      boundVariables: {
+        'fills/0/color': 'layer-fill',
+        'strokes/0/color': 'layer-stroke'
+      },
+      variableBindingScales: {
+        'fills/0/opacity': 0.5,
+        'strokes/0/opacity': 0.75
+      },
+      styleRuns: [
+        {
+          start: 6,
+          length: 5,
+          style: {
+            fills: [GREEN],
+            boundVariables: { 'fills/0/color': 'range-fill' }
+          }
+        }
+      ]
+    })
+    editor.select([id])
+    const original = paintSnapshot(node())
+
+    editor.removeSelectedFills()
+
+    const updated = node()
+    expect(updated.fills).toEqual([RED])
+    expect(updated.strokes).toEqual([stroke(BLUE)])
+    expect(updated.boundVariables).toEqual(original.boundVariables)
+    expect(updated.variableBindingScales).toEqual(original.variableBindingScales)
+    expect(updated.styleRuns).toEqual([{ start: 6, length: 5, style: { fills: [] } }])
+
+    editor.undoAction()
+    expect(paintSnapshot(node())).toEqual(original)
+  })
+
+  test('swapping a selected-range fill keeps layer paint metadata in one undo step', async () => {
+    const { editor, id, node } = await editWorld({
+      fills: [RED],
+      strokes: [stroke(BLUE)],
+      boundVariables: {
+        'fills/0/color': 'layer-fill',
+        'strokes/0/color': 'layer-stroke'
+      },
+      variableBindingScales: {
+        'fills/0/opacity': 0.5,
+        'strokes/0/opacity': 0.75
+      },
+      styleRuns: [
+        {
+          start: 6,
+          length: 5,
+          style: {
+            fills: [GREEN],
+            boundVariables: { 'fills/0/color': 'range-fill' }
+          }
+        }
+      ]
+    })
+    editor.select([id])
+    const original = paintSnapshot(node())
+
+    editor.swapSelectedFillsAndStrokes()
+
+    const updated = node()
+    expect(updated.fills).toEqual([RED])
+    expect(updated.strokes).toEqual([stroke(GREEN)])
+    expect(updated.boundVariables).toEqual({
+      'fills/0/color': 'layer-fill',
+      'strokes/0/color': 'range-fill'
+    })
+    expect(updated.variableBindingScales).toEqual({
+      'fills/0/opacity': 0.5,
+      'strokes/0/opacity': 0.5
+    })
+    expect(updated.styleRuns).toEqual([
+      {
+        start: 6,
+        length: 5,
+        style: {
+          fills: [BLUE],
+          boundVariables: { 'fills/0/color': 'layer-stroke' }
+        }
+      }
+    ])
+
+    editor.undoAction()
+    expect(paintSnapshot(node())).toEqual(original)
   })
 
   test('a pending text edit is recorded before a paint change', async () => {

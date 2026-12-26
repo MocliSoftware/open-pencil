@@ -4,6 +4,7 @@ import { canMakeBooleanSourceNode, layersToOutline } from '@open-pencil/core/can
 import { takesSkew } from '@open-pencil/core/geometry'
 
 import { useEditorEvent } from '#vue/editor/events/use'
+import { selectedNodesAsShown } from '#vue/editor/selection-state/nodes'
 import { useSelectionState } from '#vue/editor/selection-state/use'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
@@ -27,6 +28,20 @@ export function useSelectionCapabilities() {
   const selectedNodesCanFlatten = useSceneComputed(() => {
     const nodes = editor.getSelectedNodes()
     return nodes.length > 0 && nodes.every((node) => canMakeBooleanSourceNode(node, editor.graph))
+  })
+  const hasSelectedFills = useSceneComputed(() => {
+    const shown = selectedNodesAsShown(editor)
+    return shown.some((node) => {
+      const original = editor.graph.getNode(node.id)
+      const range =
+        editor.state.editingTextId === node.id ? editor.textEditor?.getSelectionRange() : null
+      if (range) return node.fills.length > 0
+      return Boolean(
+        original &&
+        (original.fills.length > 0 ||
+          original.styleRuns.some((run) => Boolean(run.style.fills?.length)))
+      )
+    })
   })
 
   return {
@@ -67,14 +82,13 @@ export function useSelectionCapabilities() {
     canOutlineStroke: useSceneComputed(
       () => layersToOutline(editor.getSelectedNodes(), editor.graph).length > 0
     ),
-    canRemoveFill: useSceneComputed(() =>
-      editor.getSelectedNodes().some((node) => node.fills.length > 0)
-    ),
+    canRemoveFill: hasSelectedFills,
     canRemoveStroke: useSceneComputed(() =>
       editor.getSelectedNodes().some((node) => node.strokes.length > 0)
     ),
-    canSwapFillAndStroke: useSceneComputed(() =>
-      editor.getSelectedNodes().some((node) => node.fills.length > 0 || node.strokes.length > 0)
+    canSwapFillAndStroke: useSceneComputed(
+      () =>
+        hasSelectedFills.value || editor.getSelectedNodes().some((node) => node.strokes.length > 0)
     ),
     canGoToMainComponent: computed(() => selection.isInstance.value),
     canCreateInstance: computed(() => selectedNode.value?.type === 'COMPONENT'),
