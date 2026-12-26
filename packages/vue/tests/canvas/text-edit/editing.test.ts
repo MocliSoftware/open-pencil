@@ -311,16 +311,32 @@ describe('typing into text emptied while editing it', () => {
     expect(fillAt(text, 0)).toEqual([RED])
   })
 
-  test('an input method composition into emptied text keeps the deleted style', () => {
+  test('an input method composition keeps decoration added to the deleted style', () => {
     const text = editWhiteRunText('Title')
     text.textEditor.selectAll()
     text.actions.deleteText(text.read(), false)
+    text.formatting.toggleUnderline(text.read())
     text.actions.replaceComposedText('k', text.read())
     text.actions.replaceComposedText('ka', text.read())
     text.actions.finishComposition()
+    expect(text.read().styleRuns).toEqual([
+      { start: 0, length: 2, style: { ...WHITE_RUN, textDecoration: 'UNDERLINE' } }
+    ])
+  })
 
-    expect(text.read().text).toBe('ka')
-    expect(text.read().styleRuns).toEqual([{ start: 0, length: 2, style: WHITE_RUN }])
+  test('an external restyle during composition stops using retained empty-text style', () => {
+    const text = editWhiteRunText('Title')
+    text.textEditor.selectAll()
+    text.actions.deleteText(text.read(), false)
+    text.formatting.toggleUnderline(text.read())
+    text.actions.replaceComposedText('k', text.read())
+    text.store.updateNodeWithUndo(text.read().id, { fills: [RED] }, 'Change fill')
+    text.actions.replaceComposedText('ka', text.read())
+    text.actions.finishComposition()
+    expect(text.read().fills).toEqual([RED])
+    expect(text.read().styleRuns).toEqual([
+      { start: 0, length: 2, style: { textDecoration: 'UNDERLINE' } }
+    ])
   })
 
   test('a new editing session on the emptied text starts from the base style', () => {
@@ -416,24 +432,34 @@ describe('formatting a text emptied while editing it', () => {
 })
 
 describe('formatting at the text caret', () => {
-  test('strikethrough toggles the typing style without changing existing text', () => {
-    const text = editStyledText('Title', [])
-    placeCaret(text, 2)
-
-    text.formatting.toggleStrikethrough(text.read())
-    expect(text.read().textDecoration).toBe('NONE')
-
+  test('decorations normalize token typing style without changing existing text', () => {
+    const tokenStyle: CharacterStyleOverride = {
+      fills: [WHITE],
+      fontWeight: 700,
+      boundVariables: { characters: 'VariableID:1:2', fontSize: 'VariableID:1:3' }
+    }
+    const text = editStyledText('Token', [{ start: 0, length: 5, style: tokenStyle }])
+    placeCaret(text, 5)
+    text.formatting.toggleUnderline(text.read())
     text.actions.insertText('X', text.read())
-
-    expect(getStyleAt(text.read().styleRuns, 2).textDecoration).toBe('STRIKETHROUGH')
-    text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
-    placeCaret(text, 6)
-
+    expect(getStyleAt(text.read().styleRuns, 5)).toEqual({
+      ...tokenStyle,
+      textDecoration: 'UNDERLINE',
+      boundVariables: { fontSize: 'VariableID:1:3' }
+    })
     text.formatting.toggleStrikethrough(text.read())
     text.actions.insertText('Y', text.read())
-
+    expect(getStyleAt(text.read().styleRuns, 6)).toMatchObject({
+      textDecoration: 'STRIKETHROUGH',
+      boundVariables: { fontSize: 'VariableID:1:3' }
+    })
+    expect(getStyleAt(text.read().styleRuns, 0)).toEqual(tokenStyle)
+    text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
+    placeCaret(text, 7)
+    text.formatting.toggleStrikethrough(text.read())
+    text.actions.insertText('Z', text.read())
     expect(text.read().textDecoration).toBe('STRIKETHROUGH')
-    expect(getStyleAt(text.read().styleRuns, 6).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 7).textDecoration).toBe('NONE')
   })
 
   test('disabling inherited strikethrough writes NONE on the selected range', () => {
