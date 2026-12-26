@@ -148,6 +148,7 @@ export function editorShortcuts(
             run: (event) => {
               if (aliasHasFocusElsewhere(event)) return false
               runCommand(id)
+              return true
             },
             preventDefault: (event) => !aliasHasFocusElsewhere(event),
             history: UNDO_REDO.has(id)
