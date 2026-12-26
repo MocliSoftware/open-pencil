@@ -449,13 +449,19 @@ describe('selection paint actions', () => {
     editor.dispose()
   })
 
-  test('an explicit empty run binding override stays unbound during swap', () => {
+  test('an explicit empty run binding override drops inherited fill scales and undoes exactly', () => {
     const editor = createEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       text: 'Title',
       fills: [],
-      boundVariables: { 'fills/0/color': 'layer-fill' },
-      variableBindingScales: { 'fills/0/opacity': 0.5 },
+      boundVariables: {
+        'fills/0/color': 'layer-fill',
+        fontSize: 'layer-font-size'
+      },
+      variableBindingScales: {
+        'fills/0/opacity': 0.5,
+        fontSize: 2
+      },
       styleRuns: [
         {
           start: 1,
@@ -465,10 +471,17 @@ describe('selection paint actions', () => {
       ]
     })
     editor.select([text.id])
+    const original = paintSnapshot(text)
 
     editor.swapSelectedFillsAndStrokes()
 
-    expect(expectDefined(editor.graph.getNode(text.id)).boundVariables).toEqual({})
+    const swapped = expectDefined(editor.graph.getNode(text.id))
+    expect(swapped.boundVariables).toEqual({ fontSize: 'layer-font-size' })
+    expect(swapped.variableBindingScales).toEqual({ fontSize: 2 })
+    expect(swapped.styleRuns).toEqual([{ start: 1, length: 4, style: { boundVariables: {} } }])
+
+    editor.undoAction()
+    expect(paintSnapshot(expectDefined(editor.graph.getNode(text.id)))).toEqual(original)
     editor.dispose()
   })
 
@@ -511,7 +524,7 @@ describe('selection paint actions', () => {
     expect(paintSnapshot(node())).toEqual(original)
   })
 
-  test('swapping a selected-range fill keeps layer paint metadata in one undo step', async () => {
+  test('swapping a selected-range explicit binding override keeps exact metadata and undoes', async () => {
     const { editor, id, node } = await editWorld({
       fills: [RED],
       strokes: [stroke(BLUE)],
@@ -529,7 +542,7 @@ describe('selection paint actions', () => {
           length: 5,
           style: {
             fills: [GREEN],
-            boundVariables: { 'fills/0/color': 'range-fill' }
+            boundVariables: { 'fills/0/color': 'layer-fill' }
           }
         }
       ]
@@ -544,12 +557,9 @@ describe('selection paint actions', () => {
     expect(updated.strokes).toEqual([stroke(GREEN)])
     expect(updated.boundVariables).toEqual({
       'fills/0/color': 'layer-fill',
-      'strokes/0/color': 'range-fill'
+      'strokes/0/color': 'layer-fill'
     })
-    expect(updated.variableBindingScales).toEqual({
-      'fills/0/opacity': 0.5,
-      'strokes/0/opacity': 0.5
-    })
+    expect(updated.variableBindingScales).toEqual({ 'fills/0/opacity': 0.5 })
     expect(updated.styleRuns).toEqual([
       {
         start: 6,

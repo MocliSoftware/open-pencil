@@ -7,6 +7,47 @@ export interface NodeFillSource {
   variableBindingScales: Partial<Record<string, number>>
 }
 
+function withoutFillScales(
+  scales: Readonly<Partial<Record<string, number>>>
+): Record<string, number> {
+  const kept: Record<string, number> = {}
+  for (const [field, value] of Object.entries(scales)) {
+    if (value !== undefined && !field.startsWith('fills/')) kept[field] = value
+  }
+  return kept
+}
+
+/**
+ * A run's fill bindings and scales: its binding map overrides the layer together with inherited
+ * fill scales, including an explicit empty map, and unrelated layer metadata stays in scope.
+ */
+export function textRunFillBindingMetadata(
+  node: Pick<SceneNode, 'styleRuns' | 'boundVariables' | 'variableBindingScales'>,
+  index: number
+): Pick<NodeFillSource, 'boundVariables' | 'variableBindingScales'> {
+  let hasOverride = false
+  let boundVariables: Record<string, string> = {}
+  for (const run of node.styleRuns) {
+    if (
+      index >= run.start &&
+      index < run.start + run.length &&
+      Object.hasOwn(run.style, 'boundVariables')
+    ) {
+      hasOverride = true
+      boundVariables = run.style.boundVariables ?? {}
+    }
+  }
+  return hasOverride
+    ? {
+        boundVariables,
+        variableBindingScales: withoutFillScales(node.variableBindingScales)
+      }
+    : {
+        boundVariables: node.boundVariables,
+        variableBindingScales: node.variableBindingScales
+      }
+}
+
 function shiftedFillMetadata<Value>(
   source: Readonly<Partial<Record<string, Value>>>,
   offset: number,
@@ -61,11 +102,12 @@ export function nodeFillSource(graph: SceneGraph, node: SceneNode): NodeFillSour
   if (source.fills.length > 0) return source
   const run = node.styleRuns.find(({ style }) => style.fills?.length)
   if (run?.style.fills) {
+    const metadata = textRunFillBindingMetadata(node, run.start)
     appendFillSource(
       source,
       run.style.fills,
-      run.style.boundVariables ?? node.boundVariables,
-      node.variableBindingScales
+      metadata.boundVariables,
+      metadata.variableBindingScales
     )
   }
   return source

@@ -2,7 +2,11 @@ import { omit } from 'es-toolkit/object'
 
 import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
-import { nodeFillSource, type NodeFillSource } from '@open-pencil/scene-graph/paints'
+import {
+  nodeFillSource,
+  textRunFillBindingMetadata,
+  type NodeFillSource
+} from '@open-pencil/scene-graph/paints'
 import { listBindingsAfterEdit } from '@open-pencil/scene-graph/variables'
 
 import type { createTextSelectionStyle } from '#core/editor/text/selection-style'
@@ -74,8 +78,7 @@ export function createTextSelectionPaintActions(
       const style = textSelectionStyle.selectionStyle(node)
       return {
         fills: style?.fills ?? node.fills,
-        boundVariables: style?.boundVariables ?? node.boundVariables,
-        variableBindingScales: node.variableBindingScales
+        ...textRunFillBindingMetadata(node, range[0])
       }
     }
     return nodeFillSource(ctx.graph, node)
